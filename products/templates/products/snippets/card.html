@@ -9,7 +9,7 @@
   </a>
   
   <div class="p-4 product-title">
-    <span class="font-bold text-gray-500 text-sm">{{ product_obj.title }}</span>
+    <span class="font-bold text-sm">{{ product_obj.title }}</span>
   </div>
 
   <div class="badge product-quantity">
@@ -21,6 +21,6 @@
   </div>
 
   <div class="p-1">
-      {% include 'products/snippets/update-cart.html' with product_obj=product_obj cart_item_obj=cart_item_obj cart_obj=cart_obj  %}
+      {% include 'products/snippets/update-cart.html' with product_obj=product_obj cart_item_obj=cart_item_obj cart_obj=cart_obj qty_range=10 %}
   </div>
 </div>

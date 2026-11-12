@@ -1,4 +1,6 @@
-{% load static %}<!DOCTYPE html>
+{% load static tailwind_tags%}
+{% tailwind_css %}
+<!DOCTYPE html>
 <html lang="en">
     <head>
         <title>{{ title }}</title>
@@ -10,7 +12,7 @@
         {% include 'base/js.html' %}
         {% block javascript %}{%endblock %}
     </head>
-    <body class="text-gray-700 font-mono">
+    <body class="text-white font-mono">
         {% if messages %}
         {% for message in messages %}
         <div {% if message.tags %} class="{{ message.tags }}"{% endif %}>

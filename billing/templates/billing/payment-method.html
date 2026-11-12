@@ -2,7 +2,7 @@
 
 {% block content%}
 
-<div class="col-10 col-md-6 mx-auto">
+<main class="px-16 py-6 bg-[#2F9599]">
   <h1>Add Payment method</h1>
   <h5>--DEMO--</h5>
   <div class='stripe-payment-form' data-token='{{publish_key}}' data-next-url='{% if next_url %} {{next_url}} {% endif %}' data-btn-title='Add New Card'></div>
@@ -13,5 +13,5 @@
     cvc: 222
     zipcode: 22222<br>
 </p>
-</div>
+</main>
 {% endblock %}

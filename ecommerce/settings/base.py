@@ -26,7 +26,8 @@ INSTALLED_APPS = [
     #Third party apps
     'storages',
     'django_extensions',
-    'django_browser_reload',
+    'tailwind',
+    'theme',
 
     #our app
     'accounts',
@@ -47,6 +48,7 @@ INSTALLED_APPS = [
 SITE_ID = 1
 
 AUTH_USER_MODEL = 'accounts.User' #changes built-in user to ours
+TAILWIND_APP_NAME = 'theme'
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.0/ref/settings/#default-auto-field

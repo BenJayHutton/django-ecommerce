@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% block content %}
-<h1>Payment</h1>
-
-Amount: {{stripe_obj.amount}}
-billing email: {{stripe_obj.billing_details.name}}
-
+<main class="px-16 py-6 bg-[#2F9599]">
+    <h1>Payment</h1>
+    Amount: {{stripe_obj.amount}}
+    billing email: {{stripe_obj.billing_details.name}}
+</main>
 {% endblock %}

@@ -38,9 +38,11 @@ urlpatterns = [
     path('payment/', include(("payment.urls", "payment"), namespace='payment')),
     path('search/', include(("search.urls", "search"), namespace='search')),
     path('currier/', include(("currier.urls", "currier"), namespace='currier')),
-    path("__reload__/", include("django_browser_reload.urls")),
 ]
 
 if settings.DEBUG:
      from django.conf.urls.static import static
      urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+     urlpatterns += [
+        path("__reload__/", include("django_browser_reload.urls")),
+    ]

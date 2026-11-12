@@ -1,16 +1,13 @@
 {% extends "base.html" %}
 {% load static %}
 {% block content%}
-<main class="px-16 py-6 bg-gray-100">
-    <header>
-        <h3 class= "text-sm md:text-xl lg:text-3xl">Home Sweet Home</h3>
-    </header>
-
+<main class="px-16 py-6 bg-[#2F9599]">
+    <h3 class="text-lg font-semibold border-b border-gray-200 text-secondary-200 md:text-3xl lg:text-5xl"">Home Sweet Home</h3>
     <div>
         {% if products_featured_obj %}
         <div>
-            <h4 class="font-bold mt-12 pb-2 border-b border-gray-200">Featured</h4>
-            <div class="mt-8 grid lg:grid-cols-3 gap-10" id="featured-products">
+            <h4 class="font-bold mt-12 pb-2">Featured</h4>
+            <div id="featured-products" class="grid lg:grid-cols-4 md:grid-cols-2 sm:grid-cols-1 gap-6">
                 {% for featured_item in products_featured_obj.all %}
                 {% include 'products/snippets/card.html' with product_obj=featured_item cart_item_obj=cart_item_obj %}
                 {% endfor %}
