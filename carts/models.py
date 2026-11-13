@@ -74,7 +74,7 @@ class CartItem(models.Model):
         self.save()
         return self.subtotal
     
-    def weight_in_grams(self):
+    def calculate_weight_in_grams(self):
         self.weight_in_grams = self.product.weight_in_grams * self.quantity
         self.save()
         return float(self.weight_in_grams)
@@ -153,7 +153,7 @@ class Cart(models.Model):
         for item in self.cart_items.all():
             subtotal += item.subtotal
             vat += item.vat
-            weight_in_grams += item.weight_in_grams()
+            weight_in_grams += item.calculate_weight_in_grams()
         shipping_cost = Decimal(currier.get_price(weight=weight_in_grams))
         shipping_vat = shipping_cost*Decimal(0.2)
         vat+=shipping_vat
