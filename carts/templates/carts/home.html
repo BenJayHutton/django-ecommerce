@@ -7,7 +7,7 @@
   {% if cart_obj.cart_items.exists %}
   <div class="mt-8 grid lg:grid-cols-3 gap-10">
     {% for cart_item in cart_obj.cart_items.all %}
-    <div id="{{cart_item.id}}" class="border-b-2 border-gray-300 mb-4 cart-product">
+    <div id="{{cart_item.id}}" class="mb-4 cart-product">
       <form class="form-product-ajax" method="POST" action="{% url 'cart:home' %}" data-endpoint="{% url 'cart:home' %}" class="form">
         {% csrf_token %}
         <div>
@@ -31,7 +31,6 @@
         <input type="hidden" id="cart_item_id" name="cart_item_id" value="{{cart_item.id}}">
         <span>{% include 'carts/snippets/remove-cart-item.html' with cart_item=cart_item %}</span>
       </form>
-      
     </div>
     {% endfor %}
     <div>

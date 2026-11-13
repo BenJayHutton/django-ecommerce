@@ -49,6 +49,7 @@ SITE_ID = 1
 
 AUTH_USER_MODEL = 'accounts.User' #changes built-in user to ours
 TAILWIND_APP_NAME = 'theme'
+TAILWIND_CLI_DIST_CSS = "css/tailwind.css"
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.0/ref/settings/#default-auto-field
