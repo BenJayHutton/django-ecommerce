@@ -47,7 +47,6 @@ class StripeCharge(View):
 
             if user_obj.is_authenticated:
                 email = user_obj.email
-                stripe_customer = StripeCustomer.objects.find_or_create_stripe_customer_api(email=email)
             else:
                 email = request.session.get('customer_email')
 
