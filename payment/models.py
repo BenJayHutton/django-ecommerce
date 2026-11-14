@@ -1,3 +1,6 @@
+import json
+import stripe
+import logging
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import models
@@ -9,10 +12,7 @@ from billing.models import BillingProfile
 from bookkeeping.models import CashBook
 from orders.models import Order
 
-import stripe
-import logging
-
-project_debug_log = logging.getLogger("project_debug_log")
+project_error_log = logging.getLogger("project_error_log")
 project_access_log = logging.getLogger("project_access_log")
 
 now = timezone.now()
@@ -286,24 +286,18 @@ class StripeCustomerManager(models.Manager):
             created = True
         return obj, created
 
-    def find_or_create_stripe_customer_api(self,email=None, customer_id=None, *args, **kwargs):
-        email = email
-        customer_id = customer_id
+    def retrieve_customer_by_email(self,*args, **kwargs):
         customer_obj = None
-        
-        if customer_id is not None:
-            try:
-                customer_obj = client.v1.customers.retrieve("{{customer_id}}")
-                project_access_log(f'[{now}] find_or_create_stripe_customer_api Customer_obj\n{customer_obj}')
-            except Exception as e:
-                project_debug_log.debug(f'[{now}] find_or_create_stripe_customer_api error: {type(e)}: {e}')
-        elif email is not None:
-            try:
-                customer_obj = client.v1.customers.search({"query": f'email:\"{email}\"'})
-                project_access_log.debug(f'[{now}] find_or_create_stripe_customer_api Customer_obj\n{customer_obj}')
-            except Exception as e:
-                project_debug_log.debug(f'[{now}] find_or_create_stripe_customer_api error: {type(e)}: {e}')
-        return customer_obj        
+        email = kwargs.get("email")
+        try:
+            if email is not None:
+                customer_obj = client.v1.customers.search({"query": f'email:"{email}"'})
+            return customer_obj["data"][0]["id"]
+        except Exception as e:
+            project_error_log.log(
+            logging.DEBUG if settings.DEBUG else logging.WARNING,
+            f'[{now}] find_or_create_stripe_customer_api error\n{type(e)} {e}', exc_info=True)
+            return json.dumps({"error finding customer":f"{type(e)}: {e}"})
 
 
 class StripeCustomer(models.Model):

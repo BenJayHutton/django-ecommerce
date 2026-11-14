@@ -2,7 +2,7 @@ import json
 import stripe
 import logging
 from django.conf import settings
-from django.http import JsonResponse
+from django.http import JsonResponse, HttpResponse
 from django.shortcuts import render
 from django.urls import reverse
 from django.utils import timezone
@@ -32,15 +32,15 @@ class StripeCharge(View):
         event_id = None
         session = None
         billing_profile = None
+        email = None
 
         try:
-            email = None
             cart_obj, cart_created = Cart.objects.new_or_get(request)
             user_obj = request.user
             full_name = getattr(user_obj, "full_name", None) or getattr(user_obj, "first_name", None)
             if not full_name:
                 full_name = email or "Guest"
-            full_name = str(full_name).strip() or "Guest"
+            full_name = str(full_name).strip() or "Guest"            
 
             if  not cart_obj or cart_created:
                 return jsonify({"error": "Your cart is empty."}, status=400)
@@ -49,6 +49,9 @@ class StripeCharge(View):
                 email = user_obj.email
             else:
                 email = request.session.get('customer_email')
+
+            customer_obj = StripeCustomer.objects.retrieve_customer_by_email(email=email)
+            # print(f"customer_obj {customer_obj}")
 
             if email is not None:
                 billing_profile, billing_profile_created = BillingProfile.objects.new_or_get(request, email=email)
@@ -83,13 +86,16 @@ class StripeCharge(View):
                     "quantity": int(item.quantity),
                 })
             shipping_rate = client.v1.shipping_rates.create({
-                "display_name": 'tandard delivery',
+                "display_name": 'standard delivery',
                 "type": "fixed_amount",
                 "fixed_amount": {
                     "amount": int(cart_obj.shipping * 100),
                     "currency": "gbp",
                 },
                 "tax_behavior": "exclusive",
+                "metadata":{
+                    "customer_id":""
+                }
             })
 
             domain = getattr(settings, 'BASE_URL', None)
@@ -103,31 +109,8 @@ class StripeCharge(View):
             if address_obj is None:
                 return JsonResponse({"error": "Shipping address is required before checkout."}, status=400)
 
-            shipping_name = full_name or "Customer"
-            customer = client.v1.customers.create({
-                "email": email,
-                "name": full_name,
-                "address": {
-                    "line1": address_obj.address_line_1,
-                    "line2": address_obj.address_line_2 or "",
-                    "city": address_obj.city,
-                    "postal_code": address_obj.postal_code,
-                    "country": "GB",
-                },
-                "shipping": {
-                    "name": shipping_name,
-                    "address": {
-                        "line1": address_obj.address_line_1,
-                        "line2": address_obj.address_line_2 or "",
-                        "city": address_obj.city,
-                        "postal_code": address_obj.postal_code,
-                        "country": "GB",
-                    },
-                },
-            })
-
             session = client.v1.checkout.sessions.create({
-                "customer": customer.id,
+                "customer": customer_obj,
                 "customer_update": {
                     "shipping": "auto",
                 },
