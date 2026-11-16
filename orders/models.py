@@ -282,11 +282,8 @@ class Order(models.Model):
 
     def mark_paid(self):
         if self.status != 'paid':
-            if self.status != 'paid':
-                if self.check_done():
-                    self.status = "paid"
-                    self.save()
-                    self.update_purchases()
+            self.status = "paid"
+            self.save()
         return self.status
 
 
