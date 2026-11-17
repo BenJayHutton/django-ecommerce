@@ -75,28 +75,18 @@ class ProductManager(models.Manager):
         else:
             return False
 
-    def decrease_qty_of_product(self, *args, **kwargs):
-        id = kwargs.get('id')
-        quantity = kwargs.get('quantity')
-        if id is not None:
-            product = self.get_queryset().filter(id=id)
-            if product.exists() and quantity is not None:
-                product.quantity = product.quantity - quantity
-                product.save()
-                return True
-        else:
-            return False
-
 
 class Product(models.Model):
     STANDARD_RATE = Decimal('0.20')
     REDUCED_RATE = Decimal('0.05')
     ZERO_RATE = Decimal('0.00')
+    EXEMPT = Decimal('0.00')
 
     VAT_RATE = [
         (STANDARD_RATE,"Standard Rate 20%"),
         (REDUCED_RATE,"Reduced Rate 5%"),
-        (ZERO_RATE,"Zero Rate 0%")
+        (ZERO_RATE,"Zero Rate 0%"),
+        (EXEMPT, "Exempt of tax"),
     ]
     
     user = models.ForeignKey(User, default=None, null=True, on_delete=models.SET_NULL)
