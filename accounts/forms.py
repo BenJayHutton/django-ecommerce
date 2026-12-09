@@ -181,6 +181,7 @@ class RegisterForm(forms.ModelForm):
         user = super(RegisterForm, self).save(commit=False)
         user.set_password(self.cleaned_data["password1"])
         user.is_active = False  # send confirmation email via signals
+        user.guest = False
         if commit:
             user.save()
         return user

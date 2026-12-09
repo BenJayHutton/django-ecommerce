@@ -121,14 +121,12 @@ class GuestRegisterView(NextUrlMixin, RequestFormAttachMixin, CreateView):
     
     def form_valid(self, form):
         email = form.cleaned_data['email']
-        session_id=self.request.session.session_key
+        session_key=self.request.session.session_key
 
-        if not GuestEmail.objects.filter(email=email, session_id=session_id).exists():
-            GuestEmail.objects.create(email=email, session_id=session_id)
+        if not GuestEmail.objects.filter(email=email, session_key=session_key).exists():
+            GuestEmail.objects.create(email=email, session_key=session_key)
             return redirect(self.get_next_url())
         else:
-            # If we already have email, what is the appropriate responce?
-            # assuming the cart app ins't the only one submiting a guest form
             return self.form_invalid(form)
 
     def form_invalid(self, form):
@@ -204,15 +202,8 @@ class RegisterView(CreateView):
                 f'[{now}] RegisterView form_valid\n{type(e)} {e}', exc_info=True)
             return JsonResponse({"Error": str(e)}, status=400)
 
-        # cleanup guest session marker if present
-        try:
+        if 'guest_email_id' in request.session:
             del request.session['guest_email_id']
-        except Exception as e:
-            project_error_log.log(
-                logging.DEBUG if settings.DEBUG else logging.WARNING,
-                f'[{now}] RegisterView form_valid\n{type(e)} {e}', exc_info=True)
-            return JsonResponse({"Error": str(e)}, status=400)
-
         messages.success(request, "Account created. Please check your email to activate.")
         return super(RegisterView, self).form_valid(form)
 
