@@ -9,6 +9,7 @@ from django.utils import timezone
 from django.views.generic import View
 from flask import jsonify
 
+from addresses. models import Address
 from billing.models import BillingProfile
 from carts.models import Cart
 from orders.models import Order
@@ -28,11 +29,14 @@ if stripe_api_key:
 class StripeCharge(View):
 
     def post(self, request):
+        address_obj = None
+        shipping_obj = {}
+        billing_profile = None
+        email = None
         event_name = "unknown"
         event_id = None
         session = None
-        billing_profile = None
-        email = None
+        shipping_address_id = request.session.get("shipping_address_id", None)
 
         try:
             cart_obj, cart_created = Cart.objects.new_or_get(request)
@@ -50,8 +54,9 @@ class StripeCharge(View):
             else:
                 email = request.session.get('customer_email')
 
-            customer_obj = StripeCustomer.objects.retrieve_customer_by_email(email=email)
-            # print(f"customer_obj {customer_obj}")
+            customer_id, cus_created = StripeCustomer.objects.retrieve_customer_by_email(email=email,full_name=full_name)
+            stripe_customer_obj = stripe.Customer.retrieve(f"{customer_id}")
+            print(f"customer id {customer_id}", flush=True)
 
             if email is not None:
                 billing_profile, billing_profile_created = BillingProfile.objects.new_or_get(request, email=email)
@@ -63,6 +68,21 @@ class StripeCharge(View):
                 order_obj.shipping_total = cart_obj.shipping
                 order_obj.subtotal = cart_obj.subtotal
                 order_obj.save()
+                address_obj = Address.objects.get(id=shipping_address_id)
+                if address_obj is None:
+                    return JsonResponse({"error": "Shipping address is required before checkout."}, status=400)
+                shipping_obj.update({
+                    'line1': address_obj.address_line_1,
+                    'line2': address_obj.address_line_2,
+                    'city': address_obj.city,
+                    'state': address_obj.state,
+                    'postal_code': address_obj.postal_code,
+                    'country': address_obj.country
+                })
+                stripe_customer_obj = client.v1.customers.update(f"{customer_id}", {
+                    "shipping":{
+                        "name":"Shipping address",
+                        "address":shipping_obj}})
             else:
                 return JsonResponse({"error": "Billing profile is required."})
             line_items = []
@@ -94,7 +114,8 @@ class StripeCharge(View):
                 },
                 "tax_behavior": "exclusive",
                 "metadata":{
-                    "customer_id":""
+                    "customer_id":f"{order_obj.order_id}",
+                    "order_id":f"{order_obj}"
                 }
             })
 
@@ -105,12 +126,9 @@ class StripeCharge(View):
             checkout_path_success = reverse('cart:success')
             success_url = f"{host_scheme}{domain}:{port}{checkout_path_success}"
             cancel_url = f"{host_scheme}{domain}:{port}{checkout_path}"
-            address_obj = order_obj.shipping_address
-            if address_obj is None:
-                return JsonResponse({"error": "Shipping address is required before checkout."}, status=400)
 
             session = client.v1.checkout.sessions.create({
-                "customer": customer_obj,
+                "customer": stripe_customer_obj.id,
                 "customer_update": {
                     "shipping": "auto",
                 },

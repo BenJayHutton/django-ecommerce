@@ -39,25 +39,18 @@ class StripeWebhook(View):
     
     def post(self, request):
         payload = request.body
-        checkout_session_obj = None
+        sig_header = request.headers.get('stripe-signature')
         try:
-            event = json.loads(payload) or None
+            # Verify the signature and parse the thin event notification
+            event = client.construct_event(
+            payload, sig_header, stripe_webhook_secret
+            )
+
         except json.decoder.JSONDecodeError as e:
-            stripe_debugger.debug(f'Webhook error while parsing basic request. {type(e)} {e}', exc_info=True)
+            stripe_debugger.debug(f'Webhook signature verification failed. {type(e)} {e}', exc_info=True)
             data = {"success":False}
             return JsonResponse(data, status=400)
-        if stripe_webhook_secret:
-            # Only verify the event if there is an endpoint secret defined
-            # Otherwise use the basic event deserialized with json
-            sig_header = request.headers.get('stripe-signature')
-            try:
-                event = client.construct_event(
-                    payload, sig_header, stripe_webhook_secret
-                )
-            except stripe.error.SignatureVerificationError as e:
-                stripe_debugger.debug(f'Webhook signature verification failed. {type(e)}: {e}', exc_info=True)
-                data = {"success":False}
-                return JsonResponse(data, status=400)
+
         event_type_id = event['data']['object']['id']
         event_type = event['type']
         event_id = event['id']

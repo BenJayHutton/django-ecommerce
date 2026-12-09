@@ -288,15 +288,26 @@ class StripeCustomerManager(models.Manager):
 
     def retrieve_customer_by_email(self,*args, **kwargs):
         customer_obj = None
+        full_name = kwargs.get("full_name")
         email = kwargs.get("email")
+        created = False
         try:
             if email is not None:
-                customer_obj = client.v1.customers.search({"query": f'email:"{email}"'})
-            return customer_obj["data"][0]["id"]
+                customer_obj = client.v1.customers.search({"query": f'email:"{email}"'})                
+                if customer_obj["data"]:
+                    return customer_obj["data"][0]["id"], created
+                else:
+                    obj = client.v1.customers.create({
+                        "name":full_name,
+                        "email":email
+                        })
+                    created = True
+                    print(f"customer obj created:\n{obj}", flush=True)
+                    return obj, created
         except Exception as e:
             project_error_log.log(
             logging.DEBUG if settings.DEBUG else logging.WARNING,
-            f'[{now}] find_or_create_stripe_customer_api error\n{type(e)} {e}', exc_info=True)
+            f'[{now}] find_or_create_stripe_customer_api error\n{type(e)} {e}\n{customer_obj}', exc_info=True)
             return json.dumps({"error finding customer":f"{type(e)}: {e}"})
 
 

@@ -6,6 +6,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import render, redirect, get_object_or_404
 from django.utils import timezone
+from django.urls import reverse
 from django.views.generic import CreateView, UpdateView, DetailView, View
 
 from accounts.forms import LoginForm, GuestForm
@@ -341,15 +342,18 @@ def checkout_home(request, *args, **kwargs):
 
 
 def checkout_done_view(request):
+    context = {}
     try:
-        context = {
-            "title": "Thank you"
-        }
         for key, value in request.session.items():
+            print(f"session key: {key}, {value}")
             if key == 'order_obj':
                 order_obj = Order.objects.get(order_id=value)
-                context["order_obj"] = order_obj
-                order_complete = Order.objects.email_order(value)
+                if order_obj.status =='paid':
+                    Order.objects.email_order(value)
+                    context["order_obj"] = order_obj
+                else:
+                    messages.error(request, "Payment failed, please try again")
+                    return reverse("carts:home")
             if key =='cart_id':
                 cart_obj = Cart.objects.get(id=value)
                 cart_obj.is_active=False
@@ -365,6 +369,7 @@ def checkout_done_view(request):
                 case 'order_obj' | 'cart_item_id' | 'shipping_address_id' | 'billing_address_id' | 'cart_id':
                     request.session.pop(session_key, None)
         request.session['cart_item_count'] = 0
+        context["title"] = "Thank you"
         return render(request, "carts/checkout-done.html", context)
     except Exception as e:
         project_error_log.log(
