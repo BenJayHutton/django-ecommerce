@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block content%}
-<main class="px-16 py-6 bg-[#2F9599]">
-  <h1 class="text-lg font-semibold border-b border-gray-200 text-secondary-200 md:text-3xl lg:text-5xl">Shop</h1>
+<main class="px-16 py-6">
+  <h1 class="text-lg font-semibold border-b border-gray-500 text-secondary-200 md:text-3xl lg:text-5xl">Shop</h1>
   {% for c in categories %}
   <a href="/products/?category={{ c.slug }}">{{c.name }}</a>
   {% endfor %}

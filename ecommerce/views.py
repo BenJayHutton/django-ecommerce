@@ -1,4 +1,5 @@
 import logging
+import os
 from django.conf import settings
 from django.http import JsonResponse
 from django.shortcuts import render
@@ -63,3 +64,11 @@ def about_page(request):
             logging.DEBUG if settings.DEBUG else logging.WARNING,
             f'[{now}] def about_page\n{type(e)} {e}', exc_info=True)
         return JsonResponse({"Error": str(e)}, status=400)
+
+def privacy_policy(request):
+    context={
+        'complaint_url':os.environ.get('COMPLAINT_URL'),
+        'complaint_email':os.environ.get('COMPLAINT_EMAIL'),
+        'retention_url':os.environ.get('RETENTION_URL'),
+    }
+    return render(request,"privacy-policy.html",context)

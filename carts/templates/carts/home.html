@@ -1,14 +1,14 @@
 {% extends "base.html" %}
 {% block content %}
-<main class="px-16 py-6 bg-[#2F9599]">
+<main class="px-16 py-6">
   <header>
-    <h1 class="text-lg font-semibold border-b border-gray-200 text-secondary-200 md:text-3xl lg:text-5xl">Cart</h1>
+    <h1 class="text-lg font-semibold border-b border-gray-500 text-secondary-200 md:text-3xl lg:text-5xl">Cart</h1>
   </header>
   {% if cart_obj.cart_items.exists %}
   <div class="mt-8 grid lg:grid-cols-3 gap-10">
     {% for cart_item in cart_obj.cart_items.all %}
     <div id="{{cart_item.id}}" class="mb-4 cart-product">
-      <form class="form-product-ajax" method="POST" action="{% url 'cart:home' %}" data-endpoint="{% url 'cart:home' %}" class="form">
+      <form class="form-product-ajax form" method="POST" action="{% url 'cart:home' %}" data-endpoint="{% url 'cart:home' %}">
         {% csrf_token %}
         <div>
           <a href="{{ cart_item.product.get_absolute_url }}">{{ cart_item.product.title }}</a>
@@ -29,7 +29,7 @@
       <form action="{% url 'cart:home' %}" method="POST" >
         {% csrf_token %}
         <input type="hidden" id="cart_item_id" name="cart_item_id" value="{{cart_item.id}}">
-        <span>{% include 'carts/snippets/remove-cart-item.html' with cart_item=cart_item %}</span>
+        {% include 'carts/snippets/remove-cart-item.html' with cart_item=cart_item %}
       </form>
     </div>
     {% endfor %}

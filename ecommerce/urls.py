@@ -4,7 +4,7 @@ from django.conf.urls import include
 from django.contrib import admin
 from django.urls import path
 
-from .views import about_page, contact_page, DefaultHomePage
+from .views import about_page, contact_page, DefaultHomePage, privacy_policy
 from addresses.views import (
      checkout_address_create_view,
      checkout_address_reuse_view,
@@ -36,6 +36,7 @@ urlpatterns = [
     path('orders/', include(("orders.urls", "orders"), namespace='orders')),
     path('products/', include(("products.urls", "products"), namespace='products')),
     path('payment/', include(("payment.urls", "payment"), namespace='payment')),
+    path('privacy/', privacy_policy, name='privacy_policy'),
     path('search/', include(("search.urls", "search"), namespace='search')),
     path('currier/', include(("currier.urls", "currier"), namespace='currier')),
 ]

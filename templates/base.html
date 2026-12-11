@@ -1,6 +1,4 @@
-{% load static tailwind_tags%}
-{% tailwind_css %}
-<!DOCTYPE html>
+{% load static tailwind_tags%}<!DOCTYPE html>
 <html lang="en">
     <head>
         <title>{{ title }}</title>
@@ -9,10 +7,11 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="description" content="{{description}}">
         {% include 'base/css.html' %}
+        {% tailwind_css %}
         {% include 'base/js.html' %}
         {% block javascript %}{%endblock %}
     </head>
-    <body class="text-white font-mono">
+    <body class="text-gray-500 bg-[#f5deb3] font-mono">
         {% if messages %}
         {% for message in messages %}
         <div {% if message.tags %} class="{{ message.tags }}"{% endif %}>
@@ -28,7 +27,8 @@
         {% block content %}{% endblock %}
         </div>        
         <footer class="px-6">
-            Copyright 2025
+            Copyright 2025 <br>
+            <a href="{% url 'privacy_policy' %}"> Privacy policy</a>
         </footer>        
     </body>
 </html>
