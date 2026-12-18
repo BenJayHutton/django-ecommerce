@@ -6,7 +6,6 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import render, redirect, get_object_or_404
 from django.utils import timezone
-from django.urls import reverse
 from django.views.generic import CreateView, UpdateView, DetailView, View
 
 from accounts.forms import LoginForm, GuestForm
@@ -353,7 +352,7 @@ def checkout_done_view(request):
                     context["order_obj"] = order_obj
                 else:
                     messages.error(request, "Payment failed, please try again")
-                    return reverse("carts:home")
+                    return redirect("cart:home")
             if key =='cart_id':
                 cart_obj = Cart.objects.get(id=value)
                 cart_obj.is_active=False

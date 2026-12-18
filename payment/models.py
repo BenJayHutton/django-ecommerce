@@ -334,14 +334,14 @@ class StripeCustomer(models.Model):
 
 def process_checkout_payment(event_obj):
     
-    metadata = event_obj.get("metadata", {})
-    order_id = metadata.get("order_id")
+    metadata = event_obj["metadata"]
+    order_id = event_obj["metadata"]["order_id"]
 
     if not order_id:
         raise ValueError("Missing order_id in Stripe metadata.")
 
     # Only fulfil an order after Stripe confirms payment.
-    if event_obj.get("payment_status") != "paid":
+    if event_obj["payment_status"] != "paid":
         return False
 
     with transaction.atomic():
@@ -356,7 +356,7 @@ def process_checkout_payment(event_obj):
             raise ValueError("Order has no associated cart.")
 
         # Ensure the cart metadata matches the order.
-        cart_id = metadata.get("cart_obj")
+        cart_id = event_obj["metadata"]["cart_obj"]
 
         if str(order_obj.cart_id) != str(cart_id):
             raise ValueError("Cart does not match order.")
