@@ -1,28 +1,32 @@
 import json
 import stripe
 import logging
+import random
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.db import models
+from django.db import models, transaction, IntegrityError
 from django.utils import timezone
+
 from decimal import Decimal
 
 from accounts.models import User
 from billing.models import BillingProfile
 from bookkeeping.models import CashBook
 from orders.models import Order
+from products.models import Product
 
 project_error_log = logging.getLogger("project_error_log")
 project_access_log = logging.getLogger("project_access_log")
 
 now = timezone.now()
+random_num = random.randint(1,100000)
 
 stripe_api_key = settings.STRIPE_SECRET_API_KEY
 if stripe_api_key:
     stripe.api_key = stripe_api_key
     client = stripe.StripeClient(stripe_api_key)
 
-PAYMENT_STATUS = (
+PAYMENT_STATUS = [
     ('UNPAID','Unpaid'),
     ('PAID','Paid'),
     ('SUBSCRIPTION','Subscription'),
@@ -31,14 +35,20 @@ PAYMENT_STATUS = (
     ('DECLINED','Declined'),
     ('CANCELLED','Cancelled'),
     ('CREATED','Created'),
-)
+]
 
-PAYMENT_PROCESSOR = (
+PAYMENT_PROCESSOR = [
     ('STRIPE', 'Stripe'),
     ('PAYPAL', 'PayPal'),
     ('CASH', 'Cash'),
     ('NO_PAYMENT', 'No payment'),
-)
+]
+
+STATUS_CHOICES = [
+    ("PROCESSING", "Processing"),
+    ("PROCESSED", "Processed"),
+]
+
 
 class PaypalPaymentManager(models.Manager):
     def new_or_get(self, request):
@@ -60,72 +70,49 @@ class PaypalPayment(models.Model):
 
 class StripeCheckoutSessionManager(models.Manager):
     def new_or_get(self, *args, **kwargs):
+        # event["data"]["object"]
         event = kwargs['event']
-        project_access_log.debug(f'[{now}] [StripeCheckoutSession new_or_get]\n{event}')
+        print(f"StripeCheckoutSession new or get event\n{event}")
+        event_id = event["id"]        
+        checkout_session_id=event["data"]["object"]["id"]
+        amount_total = Decimal(int(event["amount_total"])/100)
+        vat = Decimal(int(event["total_details"]["amount_tax"])/100)
+        amount_subtotal = Decimal(int(event["amount_subtotal"])/100)
+        customer_email = event["customer_details"]["email"]
+        stripe_obj = self.get_queryset().filter(event_id=event_id)
         created = False
-        checkout_session_id=event["id"]
-        stripe_obj = self.get_queryset().filter(checkout_session_id=checkout_session_id)
-        amount_total = Decimal(int(event['amount_total'])/100)
-        amount_subtotal = Decimal(int(event['amount_subtotal'])/100)
-        customer_email = event['customer_email']
-        payment_intent_id = event['payment_intent']
-
-        try:
-            if stripe_obj.exists():
-                for obj in stripe_obj:
-                    obj.payment_intent_id = payment_intent_id
-                    obj.payment_status = event["payment_status"]
-                    obj.metadata = event
-                    obj.save()
-            else:
-                stripe_obj = self.model.objects.create(
-                    checkout_session_id=checkout_session_id,
-                    payment_intent_id = payment_intent_id,
-                    customer_email = customer_email,
-                    total = amount_total,
-                    sub_total = amount_subtotal,
-                    vat = Decimal(0),
-                    currency = event["currency"],
-                    payment_status = event["payment_status"],
-                    metadata = event
-                    )
-                created = True
-        except Exception as E:
-            print(f"StripeCheckoutSession new or get error: {type(E)}: {E}")
-            raise
-        return stripe_obj, created
-
-    def get_stripe_checkout_session(self, *args, **kwargs):
-        session_id = None
-        return session_id
+        if not stripe_obj.exists():
+            stripe_obj = self.model.objects.create(
+                event_id=event_id,
+                checkout_session_id=checkout_session_id,
+                customer_email = customer_email,
+                sub_total = amount_subtotal,
+                vat = vat,
+                total = amount_total,
+                currency = event["currency"],
+                payment_status = event["payment_status"],
+                metadata = event
+                )
+            created = True
+            return stripe_obj, created
 
 
 class StripeCheckoutSession(models.Model):
+    event_id = models.CharField(max_length=255, unique=True)
     checkout_session_id = models.CharField(unique=True, null=True, blank=True, default=None, max_length=128)
-    payment_intent_id = models.CharField(unique=True, null=True, blank=True, default=None, max_length=128)
     customer_email = models.EmailField(null=True, blank=True, default=None)
-    created_at = models.DateTimeField(default=timezone.now)
-    expires_at = models.DateTimeField(default=timezone.now)
-    failure_message = models.CharField(null=True, blank=True, default=None, max_length=128)
     sub_total = models.DecimalField(default=0, max_digits=12, decimal_places=4)
     vat = models.DecimalField(default=0, max_digits=12, decimal_places=4)
     total = models.DecimalField(default=0, max_digits=12, decimal_places=4)
-    card_brand = models.CharField(null=True, blank=True, default=None, max_length=128)
-    last_4 = models.CharField(null=True, blank=True, default=None, max_length=128)
     currency = models.CharField(default="GBP", max_length=3)
     payment_status = models.CharField(choices=PAYMENT_STATUS, default='CREATED', max_length=128)
-    is_paid = models.BooleanField(default=False)
+    created_at = models.DateTimeField(default=timezone.now)
     metadata = models.TextField(default=None, null=True, blank=True)
-    outcome_type = models.CharField(null=True, blank=True, default=None, max_length=128)
-    receipt_url = models.URLField(null=True, blank=True, default=None, max_length=256)
-    risk_level = models.CharField(null=True, blank=True, default=None, max_length=128)
-    risk_score = models.FloatField(default=0)
-    seller_message = models.CharField(null=True, blank=True, default=None, max_length=128)
 
     objects = StripeCheckoutSessionManager()
 
     def __str__(self):
-        return str(self.checkout_session_id)
+        return f"{self.event_id}: {self.checkout_session_id}"
 
 
 class StripePaymentIntentManager(models.Manager):
@@ -151,16 +138,18 @@ class StripePaymentIntentManager(models.Manager):
 
 
 class StripePaymentIntent(models.Model):
-    payment_intent_id = models.CharField(unique=True, null=True, blank=True, default=None, max_length=128)
+    event_id = models.CharField(max_length=255, unique=True)
+    payment_intent_id = models.CharField(null=True, blank=True, default=None, max_length=128)
     customer_email = models.EmailField(null=True, blank=True, default=None)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="PROCESSING")
+    processed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
-    expires_at = models.DateTimeField(default=timezone.now)    
     metadata = models.TextField(default=None, null=True, blank=True)
 
     objects = StripePaymentIntentManager()
 
     def __str__(self):
-        return str(self.payment_intent_id)
+        return f"{self.event_id}: {self.payment_intent_id}"
 
 
 class StripeChargeManager(models.Manager):
@@ -190,21 +179,18 @@ class StripeChargeManager(models.Manager):
 
 
 class StripeCharge(models.Model):
-    charge_id = models.CharField(unique=True, null=True, blank=True, default=None, max_length=128)
-    payment_intent_id = models.CharField(unique=True, null=True, blank=True, default=None, max_length=128)
-    customer_email = models.EmailField(null=True, blank=True, default=None)
-    created_at = models.DateTimeField(default=timezone.now)
-    expires_at = models.DateTimeField(default=timezone.now)
+    event_id = models.CharField(max_length=255, unique=True)
+    charge_id = models.CharField(null=True, blank=True, default=None, max_length=128)
     amount = models.DecimalField(default=0, max_digits=12, decimal_places=4)
-    amount_captured = models.DecimalField(default=0, max_digits=12, decimal_places=4)
-    balance_transaction = models.CharField(null=True, blank=True, default=None, max_length=128)
-    is_paid = models.BooleanField(default=False)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="PROCESSING")
+    processed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
     metadata = models.TextField(default=None, null=True, blank=True)
 
     objects = StripeChargeManager()
 
     def __str__(self):
-        return str(self.charge_id)
+        return f"{self.event_id}: {self.charge_id}"
 
 
 class StripeProductManager(models.Manager):
@@ -227,15 +213,17 @@ class StripeProductManager(models.Manager):
 
 
 class StripeProduct(models.Model):
-    product_id = models.CharField(unique=True, null=True, blank=True, default=None, max_length=128)
+    event_id = models.CharField(max_length=255, unique=True)
+    product_id = models.CharField(null=True, blank=True, default=None, max_length=128)
     created_at = models.DateTimeField(default=timezone.now)
-    expires_at = models.DateTimeField(default=timezone.now)    
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="PROCESSING")
+    processed_at = models.DateTimeField(null=True, blank=True)
     metadata = models.TextField(default=None, null=True, blank=True)
 
     objects = StripeProductManager()
 
     def __str__(self):
-        return str(self.product_id)
+        return f"{self.event_id}: {self.product_id}"
 
 
 class StripePriceManager(models.Manager):
@@ -258,15 +246,17 @@ class StripePriceManager(models.Manager):
 
 
 class StripePrice(models.Model):
+    event_id = models.CharField(max_length=255, unique=True)
     price_id = models.CharField(unique=True, null=True, blank=True, default=None, max_length=128)
     created_at = models.DateTimeField(default=timezone.now)
-    expires_at = models.DateTimeField(default=timezone.now)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="PROCESSING")
+    processed_at = models.DateTimeField(null=True, blank=True)
     metadata = models.TextField(default=None, null=True, blank=True)
 
     objects = StripePriceManager()
 
     def __str__(self):
-        return str(self.price_id)
+        return f"{self.event_id}: {self.price_id}"
 
 
 class StripeCustomerManager(models.Manager):
@@ -274,17 +264,19 @@ class StripeCustomerManager(models.Manager):
         created = False
         customer_id=event["data"]["object"]["id"]
         delinquent = event["data"]["object"]["delinquent"]
+        email = event["data"]["object"]["email"]
         obj =  self.get_queryset().filter(customer_id=customer_id)
         if obj.exists():
             for obj in obj:
                 obj.balance = event["data"]["object"]["balance"]
                 obj.delinquent = event["data"]["object"]["delinquent"]
+                obj.email = event["data"]["object"]["email"]
                 obj.metadata = event
                 obj.save()
         else:
-            obj = self.model.objects.create(customer_id=customer_id, metadata=event, delinquent=delinquent)
+            obj = self.model.objects.create(customer_id=customer_id, metadata=event, delinquent=delinquent, email=email)
             created = True
-        return obj, created
+        return customer_id, email, created
 
     def retrieve_customer_by_email(self,*args, **kwargs):
         customer_obj = None
@@ -302,93 +294,109 @@ class StripeCustomerManager(models.Manager):
                         "email":email
                         })
                     created = True
-                    print(f"customer obj created:\n{obj}", flush=True)
                     return obj, created
         except Exception as e:
             project_error_log.log(
             logging.DEBUG if settings.DEBUG else logging.WARNING,
-            f'[{now}] find_or_create_stripe_customer_api error\n{type(e)} {e}\n{customer_obj}', exc_info=True)
+            f'[{now}] retrieve_customer_by_email error\n{type(e)} {e}\n{customer_obj}', exc_info=True)
+            return json.dumps({"error finding customer":f"{type(e)}: {e}"})
+
+    def retrieve_customer_by_customer_id(self,*args, **kwargs):
+        customer_obj = None
+        full_name = kwargs.get("full_name")
+        customer_id = kwargs.get("customer_id")
+        created = False
+        try:
+            return customer_obj, created
+        except Exception as e:
+            project_error_log.log(
+            logging.DEBUG if settings.DEBUG else logging.WARNING,
+            f'[{now}] retrieve_customer_by_customer_id error\n{type(e)} {e}\n{customer_obj}', exc_info=True)
             return json.dumps({"error finding customer":f"{type(e)}: {e}"})
 
 
 class StripeCustomer(models.Model):
-    customer_id = models.CharField(unique=True, null=True, blank=True, default=None, max_length=128)
+    event_id = models.CharField(max_length=255, unique=True)
+    customer_id = models.CharField(null=True, blank=True, default=None, max_length=128)
+    full_name = models.CharField(null=True, blank=True, default=None, max_length=128)
     email = models.EmailField(blank=True, null=True, default=None)
     created_at = models.DateTimeField(default=timezone.now)
-    expires_at = models.DateTimeField(default=timezone.now)
-    full_name = models.CharField(null=True, blank=True, default=None, max_length=128)
-    balance = models.DecimalField(default=0, max_digits=12, decimal_places=4)
     delinquent = models.BooleanField(default=False)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="PROCESSING")
+    processed_at = models.DateTimeField(null=True, blank=True)
     metadata = models.TextField(default=None, null=True, blank=True)
 
     objects = StripeCustomerManager()
 
     def __str__(self):
-        return str(self.customer_id)
+        return f"{self.event_id}: {self.customer_id}"
 
 
-class StripeManager(models.Manager):
-    def new_or_get(self, user_obj=None, order_obj=None, checkout_session_obj=None, payment_intent_obj=None, charge_obj=None, customer_obj=None):
-        created = False
-        stripe_obj = None
+def process_checkout_payment(event_obj):
+    
+    metadata = event_obj.get("metadata", {})
+    order_id = metadata.get("order_id")
 
-        if checkout_session_obj is not None:
-            qs = self.get_queryset().filter(checkout_session__in=checkout_session_obj)
-        elif payment_intent_obj is not None:
-            qs = self.get_queryset().filter(payment_intent__in=payment_intent_obj)
-        elif charge_obj is not None:
-            qs = self.get_queryset().filter(charge_obj__in=charge_obj)
-        elif order_obj is not None:
-            qs = self.get_queryset().filter(order_obj__in=order_obj)
-        elif customer_obj is not None:
-            qs = self.get_queryset().filter(customer_obj__in=customer_obj)
+    if not order_id:
+        raise ValueError("Missing order_id in Stripe metadata.")
 
-        if qs.exists():
-            for qs in qs:
-                if order_obj is not None:
-                    qs.order = order_obj
-                    qs.save()
-                if user_obj is not None and qs.user is not None:
-                    for user in user_obj:
-                        qs.user = user
-                        qs.save()
-        else:
-            stripe_obj = self.model.objects.create()
-            if checkout_session_obj is not None:
-                for obj in checkout_session_obj:
-                    stripe_obj.checkout_session = obj
-                    stripe_obj.save()
-            elif user_obj is not None :
-                for user in user_obj:
-                    stripe_obj.user = user
-                    stripe_obj.save()
-            elif order_obj is not None:
-                for order in order_obj:
-                    stripe_obj.order = order
-                    stripe_obj.save()
-            elif payment_intent_obj is not None:
-                for payment in payment_intent_obj:
-                    stripe_obj.payment_intent = payment
-                    stripe_obj.save()
-            created = True
-        return stripe_obj, created
-        
+    # Only fulfil an order after Stripe confirms payment.
+    if event_obj.get("payment_status") != "paid":
+        return False
 
-class Stripe(models.Model):
-    user = models.ForeignKey(User, default=None, blank=True, null=True, on_delete=models.SET_NULL)
-    order = models.ForeignKey(Order, default=None, blank=True, null=True, on_delete=models.SET_NULL)
-    checkout_session = models.ForeignKey(StripeCheckoutSession, default=None, blank=True, null=True, on_delete=models.SET_NULL)
-    payment_intent = models.ForeignKey(StripePaymentIntent, default=None, blank=True, null=True, on_delete=models.SET_NULL)
-    charge = models.ForeignKey(StripeCharge, default=None, blank=True, null=True, on_delete=models.SET_NULL)
-    customer = models.ForeignKey(StripeCustomer, default=None, blank=True, null=True, on_delete=models.SET_NULL)
-    created_at = models.DateTimeField(default=timezone.now)
-    expires_at = models.DateTimeField(default=timezone.now)    
-    metadata = models.TextField(default=None, null=True, blank=True)
+    with transaction.atomic():
+        # Lock the order to prevent concurrent fulfilment.
+        order_obj = (Order.objects.select_for_update().get(order_id=order_id))
 
-    objects = StripeManager()
+        # Protect against duplicate payment events.
+        if order_obj.status == "paid":
+            return False
+
+        if not order_obj.cart_id:
+            raise ValueError("Order has no associated cart.")
+
+        # Ensure the cart metadata matches the order.
+        cart_id = metadata.get("cart_obj")
+
+        if str(order_obj.cart_id) != str(cart_id):
+            raise ValueError("Cart does not match order.")
+
+        cart_items = list(order_obj.cart.cart_items.all())
+
+        # Lock and validate every product before deducting stock.
+        products = {}
+
+        for item in cart_items:
+            product = (Product.objects.select_for_update().get(pk=item.product_id))
+
+            if item.quantity <= 0:
+                raise ValueError("Invalid cart item quantity.")
+
+            if product.quantity < item.quantity:
+                raise ValueError(f"Insufficient stock for {product.title}.")
+
+            products[product.pk] = product
+
+        # Deduct stock only after all products have passed validation.
+        for item in cart_items:
+            product = products[item.product_id]
+            product.decrease_qty_of_product(quantity=item.quantity)
+
+        # Mark paid after all stock deductions succeed.
+        order_obj.mark_paid()
+    return True
+
+
+class StripeWebhookEvent(models.Model):
+
+    event_id = models.CharField(max_length=255, unique=True)
+    event_type = models.CharField(max_length=100)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="PROCESSING")
+    processed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        verbose_name_plural = "Stripe"
+        ordering = ["-created_at"]
 
     def __str__(self):
-        return str(f"Stripe entry: {self.user} - {self.order} - {self.checkout_session}")
+        return f"{self.event_type}: {self.event_id}"

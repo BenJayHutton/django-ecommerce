@@ -2,13 +2,13 @@ from django.contrib import admin
 
 from .models import (
     PaypalPayment,
-    Stripe,
     StripeCheckoutSession,
     StripePaymentIntent,
     StripeCharge,
     StripeProduct,
     StripePrice,
-    StripeCustomer
+    StripeCustomer,
+    StripeWebhookEvent
     )
 
 
@@ -19,17 +19,9 @@ class PaypalPaymentAdmin(admin.ModelAdmin):
         model = PaypalPayment
 
 
-class StripeAdmin(admin.ModelAdmin):
-    search_fields = ['user', 'order', 'checkout_session', 'customer']
-
-    class Meta:
-        model = Stripe
-
-
 class StripeChargeAdmin(admin.ModelAdmin):
-    list_display = ('customer_email', 'charge_id', 'payment_intent_id', 'created_at')
-    ordering = ('customer_email', 'charge_id', 'payment_intent_id', 'created_at')
-    search_fields = ['charge_id', 'payment_intent_id', 'customer_email', 'metadata']
+    ordering = ('charge_id', 'created_at')
+    search_fields = ['charge_id', 'metadata']
 
     class Meta:
         model = StripeCharge
@@ -68,11 +60,18 @@ class StripeCustomerAdmin(admin.ModelAdmin):
     class Meta:
         model = StripeCustomer
 
+
+class StripeWebhookEventAdmin(admin.ModelAdmin):
+    search_fields = ['payment_intent_id']
+
+    class Meta:
+        model = StripeWebhookEvent
+
 admin.site.register(PaypalPayment, PaypalPaymentAdmin)
-admin.site.register(Stripe, StripeAdmin)
 admin.site.register(StripeCharge, StripeChargeAdmin)
 admin.site.register(StripeCheckoutSession, StripeCheckoutSessionAdmin)
 admin.site.register(StripePaymentIntent, StripePaymentIntentAdmin)
 admin.site.register(StripeProduct, StripeProductAdmin)
 admin.site.register(StripePrice, StripePriceAdmin)
 admin.site.register(StripeCustomer, StripeCustomerAdmin)
+admin.site.register(StripeWebhookEvent, StripeWebhookEventAdmin)

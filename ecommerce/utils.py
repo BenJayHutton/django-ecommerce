@@ -72,6 +72,16 @@ def random_string_generator(size=10, chars=string.ascii_lowercase + string.digit
     return ''.join(random.choice(chars) for _ in range(size))
 
 
+def unique_event_id_generator(instance):
+    size = random.randint(23,23)
+    key = f"evt_{random_string_generator(size=size)}"
+    Klass = instance.__class__
+    qs_exists = Klass.objects.filter(event_id=key).exists()
+    if qs_exists:
+        return unique_slug_generator(instance)
+    return key
+
+
 def unique_key_generator(instance):
     size = random.randint(30, 45)
     key = random_string_generator(size=size)

@@ -153,34 +153,28 @@ class RegisterView(CreateView):
         try:
             request = self.request
             session_key = request.session.session_key
-            # save user (RegisterForm.save sets is_active=False)
             user = form.save()
             email = user.email
-            # find any GuestEmail for this email (regardless of session)
-            guest_qs = GuestEmail.objects.filter(email=email)
-            guest_obj = guest_qs.first() if guest_qs.exists() else None
+            guest_obj = GuestEmail.objects.filter(email=email, session_key=session_key)
         except Exception as e:
-            guest_obj = None # do something else?
             project_error_log.log(
                 logging.DEBUG if settings.DEBUG else logging.WARNING,
-                f'[{now}] RegisterView form_valid\n{type(e)} {e}', exc_info=True)
+                f'[{now}] RegisterView form_valid error\n{type(e)} {e}', exc_info=True)
             return JsonResponse({"Error": str(e)}, status=400)
 
-        # create or get BillingProfile for this email and attach to user
         try:
             billing_profile, created = BillingProfile.objects.new_or_get(request, email=email)
-            if billing_profile.user is None:
+            if user.is_authenticated:
                 billing_profile.user = user
-            if guest_obj:
-                billing_profile.guest_user = guest_obj
+            else:
+                if guest_obj:
+                    billing_profile.guest_user = guest_obj
             billing_profile.save()
         except Exception as e:
-            billing_profile = None # Do something else
             project_error_log.log(
                 logging.DEBUG if settings.DEBUG else logging.WARNING,
-                f'[{now}] RegisterView form_valid\n {type(e)} {e}', exc_info=True)
+                f'[{now}] RegisterView form_valid error\n {type(e)} {e}', exc_info=True)
 
-        # attach any addresses created during the guest session to this user/billing_profile
         try:
             if session_key:
                 Address.objects.filter(session_key=session_key).update(user=user)
@@ -189,17 +183,7 @@ class RegisterView(CreateView):
         except Exception as e:
             project_error_log.log(
                 logging.DEBUG if settings.DEBUG else logging.WARNING,
-                f'[{now}] RegisterView form_valid\n{type(e)} {e}', exc_info=True)
-            return JsonResponse({"Error": str(e)}, status=400)
-
-        # attach any orders created during the guest session to the billing_profile
-        try:
-            if session_key and billing_profile:
-                Order.objects.filter(session_key=session_key).update(billing_profile=billing_profile)
-        except Exception as e:
-            project_error_log.log(
-                logging.DEBUG if settings.DEBUG else logging.WARNING,
-                f'[{now}] RegisterView form_valid\n{type(e)} {e}', exc_info=True)
+                f'[{now}] RegisterView form_valid error\n{type(e)} {e}', exc_info=True)
             return JsonResponse({"Error": str(e)}, status=400)
 
         if 'guest_email_id' in request.session:

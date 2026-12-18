@@ -236,11 +236,7 @@ class Order(models.Model):
         return reverse("orders:detail", kwargs={'order_id': self.order_id})
 
     def get_status(self):
-        if self.status == "refunded":
-            return "Refunded Order"
-        elif self.status == "shipped":
-            return "Shipped"
-        return "Shipping Soon"
+        return self.status
 
 
     def update_total(self):
@@ -250,10 +246,10 @@ class Order(models.Model):
             self.vat = self.cart.vat
             self.sub_total = self.cart.subtotal
             self.save()
+            return self.sub_total
         except Exception as E:
-            print(f"Order.update_total error {type(E)}: {E}")
-
-        return self.sub_total
+            print(f"Order.update_total error {type(E)}: {E}", flush=True)
+            return False
 
     def check_done(self):
         shipping_address_required = not self.cart.is_digital
@@ -282,9 +278,10 @@ class Order(models.Model):
 
     def mark_paid(self):
         if self.status != 'paid':
-            self.status = "paid"
-            self.save()
-        return self.status
+            return False
+        self.status = "paid"
+        self.save(update_fields=["status", "updated"])
+        return True
 
 
 class ProductPurchaseQuerySet(models.query.QuerySet):

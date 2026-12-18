@@ -45,6 +45,7 @@ class BillingProfile(models.Model):
     update = models.DateTimeField(auto_now=True)
     timestamp = models.DateTimeField(auto_now_add=True)
     session_key = models.CharField(max_length=255, null=True, blank=True)
+    stripe_customer_id = models.CharField(max_length=255, null=True, blank=True)
     meta_data = models.TextField(null=True, blank=True)
 
     objects = BillingProfileManager()

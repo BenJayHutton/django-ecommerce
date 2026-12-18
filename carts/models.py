@@ -123,6 +123,7 @@ class CartManager(models.Manager):
         cart_obj = kwargs.get("cart_obj", None)
         weight_in_grams = float(0.00)
         for x in cart_obj.cart_items.all():
+            x.calculate_weight_in_grams()
             weight_in_grams += x.weight_in_grams
             x.save()
         return weight_in_grams

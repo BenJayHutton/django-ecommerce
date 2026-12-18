@@ -153,7 +153,6 @@ class StripeCharge(View):
             })
             event_name = session['object']
             event_id = session['id']
-            stripe_obj, created = StripeCheckoutSession.objects.new_or_get(request, event=session)
             return JsonResponse({"url": session.url})
         except Exception as e:
             project_error_log.log(

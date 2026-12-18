@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
 from django.shortcuts import reverse
@@ -123,11 +124,18 @@ class Product(models.Model):
         return qs
 
     def decrease_qty_of_product(self, quantity):
+        if quantity <= 0:
+            raise ValidationError("Quantity must be greater than zero.")
+
+        if self.quantity < quantity:
+            raise ValidationError(
+                f"Insufficient stock for {self.title}. "
+                f"Available: {self.quantity}, requested: {quantity}"
+            )
         old_quantity = self.quantity
         self.quantity -= quantity
-        self.save()
-        new_quantity = self.quantity
-        return old_quantity, new_quantity
+        self.save(update_fields=["quantity"])
+        return old_quantity, self.quantity
     
     def price_in_pennies(self):
         return "{:n}".format(int(round(self.price,2) * 100))
