@@ -350,9 +350,6 @@ def checkout_done_view(request):
                 if order_obj.status =='paid':
                     Order.objects.email_order(value)
                     context["order_obj"] = order_obj
-                else:
-                    messages.error(request, "Payment failed, please try again")
-                    return redirect("cart:home")
             if key =='cart_id':
                 cart_obj = Cart.objects.get(id=value)
                 cart_obj.is_active=False
