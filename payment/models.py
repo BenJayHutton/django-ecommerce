@@ -69,10 +69,7 @@ class PaypalPayment(models.Model):
 
 
 class StripeCheckoutSessionManager(models.Manager):
-    def new_or_get(self, *args, **kwargs):
-        # event["data"]["object"]
-        event = kwargs['event']
-        print(f"StripeCheckoutSession new or get event\n{event}")
+    def new_or_get(self, event, *args, **kwargs):
         event_id = event["id"]        
         checkout_session_id=event["data"]["object"]["id"]
         amount_total = Decimal(int(event["data"]["object"]["amount_total"])/100)
@@ -115,19 +112,17 @@ class StripeCheckoutSession(models.Model):
 
 
 class StripePaymentIntentManager(models.Manager):
-    def new_or_get(self, request=None, *args, **kwargs):
-        event = kwargs['event']
+    def new_or_get(self, event, *args, **kwargs):
         created = False
+        event_id = event["id"]
         payment_intent_id=event["data"]["object"]["id"]
         obj =  self.get_queryset().filter(payment_intent_id=payment_intent_id)
-        if obj.exists():
-            for obj in obj:
-                obj.metadata = event
-                obj.save()
-        else:
-            obj = self.model.objects.create(payment_intent_id=payment_intent_id)
-            obj.metadata = event
-            obj.save()
+        if not obj.exists():
+            obj = self.model.objects.create(
+                event_id= event_id,
+                payment_intent_id=payment_intent_id,
+                metadata = event
+            )
             created = True
         return obj, created
     
@@ -139,7 +134,6 @@ class StripePaymentIntentManager(models.Manager):
 class StripePaymentIntent(models.Model):
     event_id = models.CharField(max_length=255, unique=True)
     payment_intent_id = models.CharField(null=True, blank=True, default=None, max_length=128)
-    customer_email = models.EmailField(null=True, blank=True, default=None)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="PROCESSING")
     processed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
@@ -189,14 +183,15 @@ class StripeCharge(models.Model):
 class StripeProductManager(models.Manager):
     def new_or_get(self, event, request=None):
         created = False
+        event_id = event["id"]
         product_id=event["data"]["object"]["id"]
         obj =  self.get_queryset().filter(product_id=product_id)
-        if obj.exists():
-            for obj in obj:
-                obj.metadata = event
-                obj.save()
-        else:
-            obj = self.model.objects.create(product_id=product_id, metadata=event)
+        if not obj.exists():
+            obj = self.model.objects.create(
+                event_id = event_id,
+                product_id=product_id,
+                metadata=event
+            )
             created = True
         return obj, created
 
