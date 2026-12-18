@@ -75,10 +75,10 @@ class StripeCheckoutSessionManager(models.Manager):
         print(f"StripeCheckoutSession new or get event\n{event}")
         event_id = event["id"]        
         checkout_session_id=event["data"]["object"]["id"]
-        amount_total = Decimal(int(event["amount_total"])/100)
-        vat = Decimal(int(event["total_details"]["amount_tax"])/100)
-        amount_subtotal = Decimal(int(event["amount_subtotal"])/100)
-        customer_email = event["customer_details"]["email"]
+        amount_total = Decimal(int(event["data"]["object"]["amount_total"])/100)
+        vat = Decimal(int(event["data"]["object"]["total_details"]["amount_tax"])/100)
+        amount_subtotal = Decimal(int(event["data"]["object"]["amount_subtotal"])/100)
+        customer_email = event["data"]["object"]["customer_details"]["email"]
         stripe_obj = self.get_queryset().filter(event_id=event_id)
         created = False
         if not stripe_obj.exists():
@@ -89,8 +89,7 @@ class StripeCheckoutSessionManager(models.Manager):
                 sub_total = amount_subtotal,
                 vat = vat,
                 total = amount_total,
-                currency = event["currency"],
-                payment_status = event["payment_status"],
+                currency = event["data"]["object"]["currency"],
                 metadata = event
                 )
             created = True
@@ -154,21 +153,15 @@ class StripePaymentIntent(models.Model):
 
 class StripeChargeManager(models.Manager):
     def new_or_get(self, event, request=None):
-        created = False
+        created=False
+        event_id = event["id"]
         charge_id=event["data"]["object"]["id"]
-        obj =  self.get_queryset().filter(charge_id=charge_id)
-        if obj.exists():
-            for obj in obj:
-                obj.metadata = event
-                obj.save()
-        else:
+        obj =  self.get_queryset().filter(event_id=event_id)
+        if not obj.exists():
             obj = self.model.objects.create(
+                event_id=event_id,
                 charge_id=charge_id,
-                customer_email=event["data"]["object"]["billing_details"]["email"],
-                payment_intent_id=event["data"]["object"]["payment_intent"],
                 amount=event["data"]["object"]["amount"],
-                amount_captured=event["data"]["object"]["amount_captured"],
-                balance_transaction=event["data"]["object"]["balance_transaction"],
                 metadata=event)
             created = True
         return obj, created

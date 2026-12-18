@@ -25,7 +25,7 @@ from .models import (
     )
 
 now = timezone.now()
-stripe_debugger = logging.getLogger("stripe_debugger")
+stripe_debug = logging.getLogger("stripe_debug")
 stripe_api_key = settings.STRIPE_SECRET_API_KEY
 stripe_public_key = settings.STRIPE_PUB_KEY
 stripe_webhook_secret = settings.STRIPE_WEBHOOK_SECRET
@@ -42,7 +42,7 @@ class StripeWebhook(View):
         try:
             event = client.construct_event(payload, signature, stripe_webhook_secret)
         except Exception as E:
-            stripe_debugger.debug(f'[{now}] Webhook signature verification failed.\n{type(E)} {E}', exc_info=True)
+            stripe_debug.debug(f'[{now}] Webhook signature verification failed.\n{type(E)} {E}', exc_info=True)
             print(f'[{now}] Webhook signature verification failed.\n{type(E)} {E}', flush=True)
             data = {"success":False}
             return JsonResponse(data, status=400)
@@ -68,13 +68,15 @@ class StripeWebhook(View):
 
         except IntegrityError:
             # This event ID has already been claimed/processed.
-            stripe_debugger.info(f"[{now}] Duplicate Stripe event ignored\n{event_id}", exc_info=True)
+            stripe_debug.log(
+                logging.DEBUG if settings.DEBUG else logging.WARNING,
+                f"[{now}] Duplicate Stripe event ignored\n{event_id}", exc_info=True)
             return JsonResponse({"success": True, "duplicate": True}, status=200)
 
         except Exception as e:
-            stripe_debugger.error(
-                f"Stripe webhook processing failed: "
-                f"[{now}] {event_id}\n{type(e)} {e}",
+            stripe_debug.log(
+                logging.DEBUG if settings.DEBUG else logging.WARNING,
+                f"[{now}] Stripe webhook processing failed {event_id}\n{type(e)} {e}",
                 exc_info=True)
             return JsonResponse({"success": False}, status=500)
 
@@ -91,7 +93,7 @@ class StripeWebhook(View):
                         product.decrease_qty_of_product(quantity=cart_item.quantity)
                     return JsonResponse({"success": True}, status=200) 
                 except Exception as e:
-                    stripe_debugger.log(
+                    stripe_debug.log(
                         logging.DEBUG if settings.DEBUG else logging.WARNING,
                         f'[{now}] checkout.session.completed error.\n{type(e)} {e}', exc_info=True)
                     data = {"success":False}
@@ -101,7 +103,7 @@ class StripeWebhook(View):
                     Charge_obj, created = StripeCharge.objects.new_or_get(event=event)
                     return JsonResponse({"success": True}, status=200)
                 except Exception as e:
-                    stripe_debugger.log(
+                    stripe_debug.log(
                         logging.DEBUG if settings.DEBUG else logging.WARNING,
                         f'[{now}] charge.updated error.\n{type(e)} {e}', exc_info=True)
                     data = {"success":False}
@@ -112,7 +114,7 @@ class StripeWebhook(View):
                     charge_obj.is_paid = True
                     charge_obj.save()
                 except Exception as e:
-                    stripe_debugger.log(
+                    stripe_debug.log(
                         logging.DEBUG if settings.DEBUG else logging.WARNING,
                         f'[{now}] charge.succeeded error.\n{type(e)} {e}', exc_info=True)
                     data = {"success":False}
@@ -121,7 +123,7 @@ class StripeWebhook(View):
                 try:
                     stripe_obj = StripePaymentIntent.objects.new_or_get(event=event)
                 except Exception as e:
-                    stripe_debugger.log(
+                    stripe_debug.log(
                         logging.DEBUG if settings.DEBUG else logging.WARNING,
                         f'[{now}] payment_intent.created error.\n{type(e)} {e}', exc_info=True)
                     data = {"success":False}
@@ -130,7 +132,7 @@ class StripeWebhook(View):
                 try:
                     stripe_obj = StripePaymentIntent.objects.new_or_get(event=event)
                 except Exception as e:
-                    stripe_debugger.log(
+                    stripe_debug.log(
                         logging.DEBUG if settings.DEBUG else logging.WARNING,
                         f'[{now}] payment_intent.succeeded error.\n{type(e)} {e}', exc_info=True)
                     data = {"success":False}
@@ -139,7 +141,7 @@ class StripeWebhook(View):
                 try:
                     stripe_obj = StripeProduct.objects.new_or_get(event=event)
                 except Exception as e:
-                    stripe_debugger.log(
+                    stripe_debug.log(
                         logging.DEBUG if settings.DEBUG else logging.WARNING,
                         f'[{now}] product.created error.\n{type(e)} {e}', exc_info=True)
                     data = {"success":False}
@@ -148,7 +150,7 @@ class StripeWebhook(View):
                 try:
                     stripe_obj = StripePrice.objects.new_or_get(event=event)
                 except Exception as e:
-                    stripe_debugger.log(
+                    stripe_debug.log(
                         logging.DEBUG if settings.DEBUG else logging.WARNING,
                         f'[{now}] price.created error.\n{type(e)} {e}', exc_info=True)
                     data = {"success":False}
@@ -158,7 +160,7 @@ class StripeWebhook(View):
                     stripe_obj,email,created = StripeCustomer.objects.new_or_get(event=event)
                     print(f"stripe_obj {stripe_obj} email {email} created {created}", flush=True)
                 except Exception as e:
-                    stripe_debugger.log(
+                    stripe_debug.log(
                         logging.DEBUG if settings.DEBUG else logging.WARNING,
                         f'[{now}] customer.created error.\n{type(e)} {e}', exc_info=True)
                     data = {"success":False}
@@ -168,14 +170,14 @@ class StripeWebhook(View):
                     stripe_obj,email,created = StripeCustomer.objects.new_or_get(event=event)
                     print(f"stripe_obj {stripe_obj} email {email} created {created}", flush=True)
                 except Exception as e:
-                    stripe_debugger.log(
+                    stripe_debug.log(
                         logging.DEBUG if settings.DEBUG else logging.WARNING,
                         f'[{now}] customer.updated Error.\n{type(e)} {e}', exc_info=True)
                     print(f'[{now}] customer.updated Error.\n{type(e)} {e}', flush=True)
                     data = {"success":False}
                     return JsonResponse(data, status=500)
             case _:
-                stripe_debugger.log(
+                stripe_debug.log(
                     logging.DEBUG if settings.DEBUG else logging.WARNING,
                     f'[{now}] Unhandled event type {event_type}: {event_id}\n{event}')
                 data = {"success":False}
