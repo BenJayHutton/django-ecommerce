@@ -1,17 +1,17 @@
 {% extends "base.html" %}
 {% block content %}
-<main class="px-16 py-6 bg-[#2F9599]">
+<main class="px-16 py-6">
     <header>
-        <h1 class="text-lg font-semibold border-b border-gray-200 text-secondary-200 md:text-3xl lg:text-5xl">Orders</h1>
+        <h1 class="text-lg font-semibold border-b border-gray-500 md:text-3xl lg:text-5xl">Orders</h1>
     </header>
 
     <div class="mt-8 grid lg:grid-cols-3 gap-10">
         {% for object in object_list %}
-        <div class="card hover:shadow-lg">
+        <div class="card hover:shadow-lg hover:text-black">
             <div class="p-2">
                 Order ID: <a href="{{object.get_absolute_url }}">{{ object.order_id }}</a>
             </div>
-            <div class="p-1 pb-2">
+            <div class="pb-2">
                 Bought: <br>
                 {% for cart_item in object.cart.cart_items.all %}
                     {{cart_item.quantity}} * {{cart_item.product}} <br>
