@@ -246,9 +246,6 @@ class RegisterView(CreateView):
                     billing_profile__isnull=True
                 ).update(billing_profile=billing_profile)
 
-                # Remove guest session reference.
-                request.session.pop('guest_email_id', None)
-
                 # Set the guest flag correctly.
                 if user.guest:
                     user.guest = False
@@ -257,6 +254,8 @@ class RegisterView(CreateView):
                 transaction.on_commit(
                     lambda: messages.success(request, "Account created. Please check your email to activate.")
                 )
+            # Remove guest session reference.
+            request.session.pop('guest_email_id', None)
         except Exception as e:
             project_error_log.log(
                 logging.DEBUG if settings.DEBUG else logging.WARNING,
