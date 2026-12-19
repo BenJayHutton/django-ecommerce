@@ -126,7 +126,6 @@ class OrderManager(models.Manager):
         if qs.count() == 1:
             obj = qs.first()
         else:
-            # order_id = unique_order_id_generator(self)
             obj = self.model.objects.create(billing_profile=billing_profile, cart=cart_obj, session_key=session_key)
             created = True
         return obj, created
@@ -159,10 +158,8 @@ class OrderManager(models.Manager):
             'order_total': order_total,
             'base_url': base_url
         }
-        text_content = render_to_string(
-            "order_email/emails/order_confirmation.txt", context)
-        html_content = render_to_string(
-            "order_email/emails/order_confirmation.html", context)
+        text_content = render_to_string("order_email/emails/order_confirmation.txt", context)
+        html_content = render_to_string("order_email/emails/order_confirmation.html", context)
         recipient_list = [cus_email]
 
         msg = EmailMultiAlternatives(
@@ -170,7 +167,7 @@ class OrderManager(models.Manager):
         body=text_content,
         from_email="no_reply@sweetsweetswag.com",
         to=recipient_list,
-        headers={"Confirmation of order": "<mailto:no_reply@sweetsweetswag.com>"},
+        headers={"Confirmation of order": "<mailto:no_reply@sweetsweetswag.com>"}
         )
 
         try:
@@ -197,18 +194,16 @@ class OrderManager(models.Manager):
             'name': cus_name,
             'order_id': order_id,
         }
-        text_content = render_to_string(
-            "order_email/emails/order_shipped.txt", context)
-        html_content = render_to_string(
-            "order_email/emails/order_shipped.html", context)
+        text_content = render_to_string("order_email/emails/order_shipped.txt", context)
+        html_content = render_to_string("order_email/emails/order_shipped.html", context)
         recipient_list = [cus_email]
 
         msg = EmailMultiAlternatives(
-        subject= subject,
-        body=text_content,
-        from_email="no_reply@sweetsweetswag.com",
-        to=recipient_list,
-        headers={"Confirmation of order": "<mailto:no_reply@sweetsweetswag.com>"},
+            subject= subject,
+            body=text_content,
+            from_email="no_reply@sweetsweetswag.com",
+            to=recipient_list,
+            headers={"Confirmation of order": "<mailto:no_reply@sweetsweetswag.com>"}
         )
         try:
             msg.attach_alternative(html_content, "text/html")
@@ -234,6 +229,7 @@ class Order(models.Model):
     active = models.BooleanField(default=True)
     meta_data = models.TextField(null=True, blank=True)
     order_details = models.JSONField(default=dict)
+    confirmation_email_sent_at = models.DateTimeField(null=True,blank=True,default=None)
     updated = models.DateTimeField(default=timezone.now)
     timestamp = models.DateTimeField(default=timezone.now)
 

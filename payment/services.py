@@ -1,4 +1,3 @@
-import json
 import logging
 import stripe
 from django.conf import settings
@@ -83,14 +82,21 @@ class StripeWebhook(View):
         match event_type:
             case str("checkout.session.completed"):
                 try:
+                    order_id = event_obj["metadata"]["order_id"]
+                    cart_obj = event_obj["metadata"]["cart_obj"]
                     checkout_obj, created = StripeCheckoutSession.objects.new_or_get(event=event)
-                    cart_obj = Cart.objects.get(id=event_obj["metadata"]["cart_obj"])
-                    order_obj = Order.objects.get(order_id=event_obj["metadata"]["order_id"])
-                    if checkout_obj.payment_status == "paid":
-                        order_obj.mark_paid()
-                    for cart_item in cart_obj.cart_items.all():
-                        product = Product.objects.get(id=cart_item.product.id)
-                        product.decrease_qty_of_product(quantity=cart_item.quantity)
+                    with transaction.atomic():
+                        cart_obj = Cart.objects.select_for_update().get(id=cart_obj)
+                        order_obj = Order.objects.select_for_update().get(order_id=order_id)
+                        if checkout_obj.payment_status == "paid":
+                            order_obj.mark_paid()
+                        if order_obj.confirmation_email_sent_at is None:
+                            Order.objects.email_order(order_obj.order_id)
+                            order_obj.confirmation_email_sent_at = timezone.now()
+                            order_obj.save(update_fields=["confirmation_email_sent_at"])
+                        for cart_item in cart_obj.cart_items.all():
+                            product = Product.objects.select_for_update().get(id=cart_item.product.id)
+                            product.decrease_qty_of_product(quantity=cart_item.quantity)
                     return JsonResponse({"success": True}, status=200) 
                 except Exception as e:
                     stripe_debug.log(
