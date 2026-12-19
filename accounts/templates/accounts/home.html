@@ -3,10 +3,14 @@
 {% block content%}
 <main class="px-16 py-6">
     <div class="grid lg:grid-cols-3 md:grid-cols-2 sm:grid-cols-1 gap-6" id="billingTab">
-        <div class="p-2">
-            <a class="block" href="{% url 'orders:list' %}">Orders</a>
-            <a class="block" href="{% url 'library' %}">Digital library</a>
-            <a class="block" href="{% url 'account:user-product-history' %}">Previosly Viewed</a>
+        <div class="pt-4" id="libraryTab">
+            <h2>Library</h2>
+            <hr>
+            <div class="p-2">
+                <a class="block" href="{% url 'orders:list' %}">Orders</a>
+                <a class="block" href="{% url 'library' %}">Digital library</a>
+                <a class="block" href="{% url 'account:user-product-history' %}">Previosly Viewed</a>
+            </div>
         </div>
 
         <div class="pt-4" id="preferenceTab">

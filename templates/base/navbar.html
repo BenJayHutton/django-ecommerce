@@ -6,21 +6,17 @@
     </button>
   </div>
   <div id="url_menu" class="toggle hidden w-full text-right border-t-2 border-teal-300 text-bold md:w-auto md:flex mt-5 md:mt-0  md:border-none">
-      <a href="{% url 'home' %}" class="p-2 block md:inline-block text-teal-900 hover:text-teal-500 px-3 py-3 border-b-2 border-teal-900 md:border-none">Home
-      </a>
-      <a href="{% url 'products:list' %}" class="p-2 block md:inline-block text-teal-900 hover:text-teal-500 px-3 py-3 border-b-2 border-teal-900 md:border-none">Shop
-      </a>
-      <a href="{% url 'contact' %}" class="p-2 block md:inline-block text-teal-900 hover:text-teal-500 px-3 py-3 border-b-2 border-teal-900 md:border-none">Contact us
-      </a>
-      <a class="p-2 block md:inline-block text-teal-900 hover:text-teal-500 px-3 py-3 border-b-2 border-teal-900 md:border-none" href="{% url 'cart:home' %}">
-      <span class='navbar-cart-count m-1'>{{ request.session.cart_item_count }}</span> Cart
-      </a>
+      <a href="{% url 'home' %}" class="md:border-none md:inline-block text-teal-900 hover:text-teal-500 border-b-2 border-teal-900 p-2 block">Home</a>
+      <a href="{% url 'products:list' %}" class="md:border-none md:inline-block text-teal-900 hover:text-teal-500 border-b-2 border-teal-900 p-2 block">Shop</a>
+      <a href="{% url 'contact' %}" class="md:border-none md:inline-block text-teal-900 hover:text-teal-500 border-b-2 border-teal-900 p-2 block">Contact us</a>
+      <a href="{% url 'cart:home' %}" class="md:border-none md:inline-block text-teal-900 hover:text-teal-500 border-b-2 border-teal-900 p-2 block">
+      <span class="navbar-cart-count m-1">{{ request.session.cart_item_count }}</span> Cart</a>
       {% if user.is_authenticated %}
-      <a href="{% url 'accounts:home' %}" class="p-2 block md:inline-block text-teal-900 hover:text-teal-500 px-3 py-3 border-b-2 border-teal-900 md:border-none">Account</a>
-      <a href="{% url 'accounts:logout' %}" class="p-2 block md:inline-block text-teal-900 hover:text-teal-500 px-3 py-3 border-b-2 border-teal-900 md:border-none">Logout</a>
+      <a href="{% url 'accounts:home' %}" class="md:border-none md:inline-block text-teal-900 hover:text-teal-500 border-b-2 border-teal-900 p-2 block">Account</a>
+      <a href="{% url 'accounts:logout' %}" class="md:border-none md:inline-block text-teal-900 hover:text-teal-500 border-b-2 border-teal-900 p-2 block">Logout</a>
       {% else %}
-      <a href="{% url 'accounts:login' %}" class="p-2 block md:inline-block text-teal-900 hover:text-teal-500 px-3 py-3 border-b-2 border-teal-900 md:border-none">Log in</a>
-      <a href="{% url 'accounts:register' %}" class="p-2 block md:inline-block text-teal-900 hover:text-teal-500 px-3 py-3 border-b-2 border-teal-900 md:border-none">Register</a>
+      <a href="{% url 'accounts:login' %}" class="md:border-none md:inline-block text-teal-900 hover:text-teal-500 border-b-2 border-teal-900 p-2 block">Log in</a>
+      <a href="{% url 'accounts:register' %}" class="md:border-none md:inline-block text-teal-900 hover:text-teal-500 border-b-2 border-teal-900 p-2 block">Register</a>
       {% endif %}
     </div>
     <div class="px-6 border-2 border-teal-900">
