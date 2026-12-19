@@ -1,12 +1,14 @@
 import logging
 from django.conf import settings
-from django.utils import timezone
 from django.contrib.auth import logout
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib import messages
+from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.http import JsonResponse
 from django.shortcuts import render, redirect
 from django.urls import reverse, reverse_lazy
+from django.utils import timezone
 from django.utils.safestring import mark_safe
 from django.views.generic import CreateView, FormView, DetailView, View, UpdateView
 from django.views.generic.edit import FormMixin
@@ -120,14 +122,25 @@ class GuestRegisterView(NextUrlMixin, RequestFormAttachMixin, CreateView):
         return self.get_next_url()
     
     def form_valid(self, form):
-        email = form.cleaned_data['email']
-        session_key=self.request.session.session_key
 
-        if not GuestEmail.objects.filter(email=email, session_key=session_key).exists():
-            GuestEmail.objects.create(email=email, session_key=session_key)
-            return redirect(self.get_next_url())
-        else:
-            return self.form_invalid(form)
+        request = self.request
+        email = form.cleaned_data['email'].strip().lower()
+
+        # Ensure the session has a key.
+        if not request.session.session_key:
+            request.session.create()
+
+        session_key = request.session.session_key
+
+        guest_obj, created = GuestEmail.objects.get_or_create(
+            email=email,
+            session_key=session_key
+        )
+
+        # Store the exact GuestEmail record in the session.
+        request.session['guest_email_id'] = guest_obj.pk
+
+        return redirect(self.get_next_url())
 
     def form_invalid(self, form):
         return redirect(self.default_next)
@@ -150,46 +163,109 @@ class RegisterView(CreateView):
     success_url = reverse_lazy('accounts:login')
 
     def form_valid(self, form):
-        try:
-            request = self.request
-            session_key = request.session.session_key
-            user = form.save()
-            email = user.email
-            guest_obj = GuestEmail.objects.filter(email=email, session_key=session_key)
-        except Exception as e:
-            project_error_log.log(
-                logging.DEBUG if settings.DEBUG else logging.WARNING,
-                f'[{now}] RegisterView form_valid error\n{type(e)} {e}', exc_info=True)
-            return JsonResponse({"Error": str(e)}, status=400)
+        request = self.request
+        if not request.session.session_key:
+            request.session.create()
+        session_key = request.session.session_key
 
         try:
-            billing_profile, created = BillingProfile.objects.new_or_get(request, email=email)
-            if user.is_authenticated:
+            with transaction.atomic():
+
+                # Create the registered user.
+                user = form.save()
+
+                email = user.email.strip().lower()
+
+                # Lock or create the BillingProfile.
+                billing_profile, created = (
+                    BillingProfile.objects.select_for_update()
+                    .get_or_create(
+                        email=email,
+                        defaults={'user': user, 'session_key': session_key}
+                    )
+                )
+
+                # Ensure the BillingProfile belongs to this user.
+                if billing_profile.user_id not in (None, user.pk):
+                    raise ValidationError("This BillingProfile belongs to another user.")
+
                 billing_profile.user = user
-            else:
+                billing_profile.session_key = session_key
+                billing_profile.save(update_fields=['user', 'session_key', 'update'])
+
+                # Find the GuestEmail belonging to this session.
+                guest_email_id = request.session.get('guest_email_id')
+
+                guest_obj = None
+
+                if guest_email_id:
+                    guest_obj = GuestEmail.objects.select_for_update().filter(
+                        pk=guest_email_id,
+                        email__iexact=email,
+                        session_key=session_key
+                    ).first()
+
+                # Associate the guest record if available.
                 if guest_obj:
-                    billing_profile.guest_user = guest_obj
-            billing_profile.save()
+                    existing_profile = (
+                        BillingProfile.objects.filter(guest_user=guest_obj).exclude(pk=billing_profile.pk).first()
+                    )
+
+                    if existing_profile:
+                        raise ValidationError(
+                            "Guest email is already associated \nwith another BillingProfile."
+                        )
+
+
+                    if guest_obj:
+                        # Is this GuestEmail already assigned elsewhere?
+                        existing_profile = BillingProfile.objects.filter(guest_user=guest_obj
+                        ).exclude(pk=billing_profile.pk).first()
+
+                        if existing_profile:
+                            raise ValidationError("This guest email is already assigned to another profile.")
+
+                        # Is this BillingProfile already assigned another GuestEmail?
+                        if billing_profile.guest_user_id not in (None,guest_obj.pk):
+                            raise ValidationError("This BillingProfile already has another guest association.")
+
+                        billing_profile.guest_user = guest_obj
+                        billing_profile.save(update_fields=['guest_user', 'update'])
+
+                # Associate guest addresses.
+                Address.objects.filter(session_key=session_key, user__isnull=True).update(user=user)
+
+                Address.objects.filter(
+                    session_key=session_key,
+                    billing_profile__isnull=True
+                ).update(billing_profile=billing_profile)
+
+                # Associate existing orders.
+                Order.objects.filter(
+                    session_key=session_key,
+                    billing_profile__isnull=True
+                ).update(billing_profile=billing_profile)
+
+                # Remove guest session reference.
+                request.session.pop('guest_email_id', None)
+
+                # Set the guest flag correctly.
+                if user.guest:
+                    user.guest = False
+                    user.save(update_fields=['guest'])
+
+                transaction.on_commit(
+                    lambda: messages.success(request, "Account created. Please check your email to activate.")
+                )
         except Exception as e:
             project_error_log.log(
                 logging.DEBUG if settings.DEBUG else logging.WARNING,
-                f'[{now}] RegisterView form_valid error\n {type(e)} {e}', exc_info=True)
+                f"RegisterView transaction failed\n{e}", exc_info=True)
 
-        try:
-            if session_key:
-                Address.objects.filter(session_key=session_key).update(user=user)
-                if billing_profile:
-                    Address.objects.filter(session_key=session_key).update(billing_profile=billing_profile)
-        except Exception as e:
-            project_error_log.log(
-                logging.DEBUG if settings.DEBUG else logging.WARNING,
-                f'[{now}] RegisterView form_valid error\n{type(e)} {e}', exc_info=True)
-            return JsonResponse({"Error": str(e)}, status=400)
+            form.add_error(None, "Your registration could not be completed.\nPlease try again.")
+            return self.form_invalid(form)
 
-        if 'guest_email_id' in request.session:
-            del request.session['guest_email_id']
-        messages.success(request, "Account created. Please check your email to activate.")
-        return super(RegisterView, self).form_valid(form)
+        return super().form_valid(form)
 
 
 class UserDetailUpdateView(LoginRequiredMixin, UpdateView):

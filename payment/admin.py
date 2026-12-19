@@ -75,7 +75,7 @@ admin.site.register(StripeCustomer, StripeCustomerAdmin)
 
 
 class StripeWebhookEventAdmin(admin.ModelAdmin):
-    ordering = ('event_id', 'customer_id', 'created_at')
+    ordering = ('event_id', 'event_type', 'created_at')
     search_fields = ['payment_intent_id']
 
     class Meta:

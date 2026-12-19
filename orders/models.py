@@ -87,10 +87,6 @@ class OrderManagerQuerySet(models.query.QuerySet):
     def not_refunded(self):
         return self.exclude(status='refunded')
 
-    def by_request(self, request):
-        billing_profile, created = BillingProfile.objects.new_or_get(request)
-        return self.filter(billing_profile=billing_profile)
-
     def not_created(self):
         return self.exclude(status='created')
 
@@ -101,7 +97,24 @@ class OrderManager(models.Manager):
         return OrderManagerQuerySet(self.model, using=self._db)
 
     def by_request(self, request):
-        return self.get_queryset().by_request(request)
+        if request.user.is_authenticated:
+            billing_profile = BillingProfile.objects.filter(user=request.user).first()
+            if billing_profile is None:
+                return self.none()
+            return self.filter(billing_profile=billing_profile)
+
+        # Guest customer: identify using their current session.
+        session_key = request.session.session_key
+
+        if not session_key:
+            return self.none()
+
+        billing_profile = BillingProfile.objects.filter(session_key=session_key, user__isnull=True).first()
+
+        if billing_profile is None:
+            return self.none()
+
+        return self.filter(billing_profile=billing_profile)
 
     def new_or_get(self, billing_profile, cart_obj, session_key):
         created = False
@@ -237,7 +250,6 @@ class Order(models.Model):
 
     def get_status(self):
         return self.status
-
 
     def update_total(self):
         try:

@@ -20,6 +20,8 @@ project_error_log = logging.getLogger("project_error_log")
 def checkout_address_create_view(request):
     try:
         user = request.user
+        if not request.session.session_key:
+            request.session.create()
         session_key = request.session.session_key
         form = AddressForm(request.POST or None)
         next_ = request.GET.get('next')

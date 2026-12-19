@@ -20,6 +20,8 @@ class CurrierManager(models.Manager):
      def new_or_get(self, request, cart=None, currier="Royal Mail 2nd Class"):
         created = False
         user = request.user
+        if not request.session.session_key:
+            request.session.create()
         session_key = request.session.session_key
         if user.is_authenticated:
             qs = self.get_queryset().filter(user=user, cart=cart)

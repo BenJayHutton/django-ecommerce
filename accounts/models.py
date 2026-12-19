@@ -220,16 +220,16 @@ class EmailActivation(models.Model):
 
 class GuestEmailManager(models.Manager):
     def new_or_get(self, request, email):
+        if not request.session.session_key:
+            request.session.create()
         session_key = request.session.session_key
         created = False
         qs = self.get_queryset().filter(email=email, session_key=session_key).first()
 
-        if qs:
-            return qs, created
-        else:
+        if not qs:
             qs = self.create(email=email, session_key=session_key)
-            created = True
-            return qs, created
+            created = True            
+        return qs, created
 
 
 class GuestEmail(models.Model):
@@ -240,6 +240,14 @@ class GuestEmail(models.Model):
     timestamp = models.DateTimeField(auto_now_add=True)
 
     objects = GuestEmailManager()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['email', 'session_key'],
+                name='unique_guest_email_session'
+            )
+        ]
 
     def __str__(self):
         return self.email

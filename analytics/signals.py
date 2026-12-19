@@ -42,6 +42,8 @@ post_save.connect(post_save_session_receiver, sender=UserSession)
 def user_logged_in_receiver(sender, instance, request, *args, **kwargs):
     user = instance
     ip_address = get_client_ip(request)
+    if not request.session.session_key:
+        request.session.create()
     session_key = request.session.session_key
     UserSession.objects.create(
         user=user,

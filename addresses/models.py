@@ -18,6 +18,8 @@ LIST_OF_COUNTRIES = (
 
 class AddressManager(models.Manager):
     def new_or_get(self,request, billing_profile, form):
+        if not request.session.session_key:
+            request.session.create()
         session_key = request.session.session_key
         if request.user.is_authenticated:
             qs = self.get_queryset().filter(billing_profile=billing_profile, session_key=session_key).first()

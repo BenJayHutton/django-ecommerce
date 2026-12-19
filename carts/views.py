@@ -249,6 +249,8 @@ def checkout_home(request, *args, **kwargs):
             request.session["email_obj"] = request.POST.get("email")
         order_obj = None
         email_obj = request.session.get("email_obj")
+        if not request.session.session_key:
+            request.session.create()
         session_key = request.session.session_key
         user_obj = request.user
         billing_address_id = request.session.get("billing_address_id", None)

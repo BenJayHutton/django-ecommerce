@@ -23,6 +23,8 @@ class CartItemManager(models.Manager):
 
     def new_or_get(self, request, product_obj=None, product_quantity=None):
         created = False
+        if not request.session.session_key:
+            request.session.create()
         session_key = request.session.session_key
         obj = self.get_queryset().filter(
             session_key=session_key,
@@ -83,6 +85,8 @@ class CartItem(models.Model):
 class CartManager(models.Manager):
 
     def new_or_get(self, request):
+        if not request.session.session_key:
+            request.session.create()
         session_key = request.session.session_key
         created = False
         cart_obj = self.get_queryset().filter(

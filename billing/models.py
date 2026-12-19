@@ -6,6 +6,8 @@ from accounts.models import GuestEmail, User
 
 class BillingProfileManager(models.Manager):
     def new_or_get(self, request, email=None):
+        if not request.session.session_key:
+            request.session.create()
         session_key = request.session.session_key
         user = request.user
         billing_obj = None
