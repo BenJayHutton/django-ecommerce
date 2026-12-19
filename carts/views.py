@@ -346,16 +346,13 @@ def checkout_done_view(request):
     context = {}
     try:
         for key, value in request.session.items():
-            print(f"session key: {key}, {value}")
-            if key == 'order_obj':
-                order_obj = Order.objects.get(order_id=value)
-                if order_obj.status =='paid':
-                    Order.objects.email_order(value)
-                    context["order_obj"] = order_obj
             if key =='cart_id':
                 cart_obj = Cart.objects.get(id=value)
                 cart_obj.is_active=False
-                cart_obj.save()
+                cart_obj.save(update_fields=['is_active'])
+            if key == 'order_obj':
+                order_obj = Order.objects.get(order_id=value)
+                context["order_obj"] = order_obj
         for session_key in (
             'order_obj',
             'cart_item_id',
