@@ -80,7 +80,20 @@ class StripeWebhook(View):
             return JsonResponse({"success": False}, status=500)
 
         match event_type:
-            case str("checkout.session.completed"):
+            case "checkout.session.async_payment_failed":
+                try:
+                    with transaction.atomic():
+                        checkout_obj = StripeCheckoutSession.objects.select_for_update().get(event_id=event_id)
+                        checkout_obj.payment_status=="Declined"
+                        checkout_obj.save(update_fields=['payment_status'])
+                        order_obj = Order.objects.select_for_update().get(order_id=order_id)
+                        order_obj.status =="declined"
+                        order_obj.save(update_fields=['Declined'])
+                except Exception as e:
+                    stripe_debug.log(
+                        logging.DEBUG if settings.DEBUG else logging.WARNING,
+                        f'[{now}] checkout.session.async_payment_failed error.\n{type(e)} {e}', exc_info=True)
+            case "checkout.session.completed":
                 try:
                     order_id = event_obj["metadata"]["order_id"]
                     cart_obj = event_obj["metadata"]["cart_obj"]

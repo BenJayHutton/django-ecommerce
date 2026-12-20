@@ -20,12 +20,12 @@ stripe_debugger = logging.getLogger("stripe_debugger")
 stripe_logger = logging.getLogger("stripe_logger")
 
 ORDER_STATUS_CHOICES = (
-    ('created', 'Created'),
-    ('paid', 'Paid'),
-    ('shipped', 'Shipped'),
-    ('refunded', 'Refunded'),
-    ('declined', 'Declined'),
-    ('subscribed', 'Subscribed'),
+    ('Created', 'Created'),
+    ('Paid', 'Paid'),
+    ('Shipped', 'Shipped'),
+    ('Refunded', 'Refunded'),
+    ('Declined', 'Declined'),
+    ('Subscribed', 'Subscribed'),
 )
 
 
