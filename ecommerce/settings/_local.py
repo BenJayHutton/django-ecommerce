@@ -1,9 +1,5 @@
 from .base import *
 
-SECRET_KEY = ''
-
-ALLOWED_HOSTS = []
-
 DEBUG = True
 
 CORS_REPLACE_HTTPS_REFERER      = False
