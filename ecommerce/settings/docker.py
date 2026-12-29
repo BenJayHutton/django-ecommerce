@@ -1,4 +1,5 @@
 
+import logging
 import os
 
 from .base import *
@@ -59,3 +60,52 @@ SECURE_PROXY_SSL_HEADER = (
 
 SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG
+
+# Use DEBUG by default in development and WARNING in production.
+LOG_LEVEL = (
+    os.environ.get("DJANGO_LOG_LEVEL")
+    or ("DEBUG" if DEBUG else "WARNING")
+).upper()
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+
+    "formatters": {
+        "verbose": {
+            "format": (
+                "{asctime} [{levelname}] {name} "
+                "(PID:{process}) {message}"
+            ),
+            "style": "{",
+        },
+    },
+
+    "handlers": {
+        "console": {
+            "class": "logging.StreamHandler",
+            "stream": "ext://sys.stdout",
+            "formatter": "verbose",
+            "level": LOG_LEVEL,
+        },
+    },
+
+    "root": {
+        "handlers": ["console"],
+        "level": LOG_LEVEL,
+    },
+
+    "loggers": {
+        "django": {
+            "handlers": ["console"],
+            "level": LOG_LEVEL,
+            "propagate": False,
+        },
+
+        "project_access_log": {
+            "handlers": ["console"],
+            "level": LOG_LEVEL,
+            "propagate": False,
+        },
+    },
+}
