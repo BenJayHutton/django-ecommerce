@@ -1,4 +1,5 @@
 import logging
+import os
 import stripe
 from django.conf import settings
 from django.db import transaction, IntegrityError
@@ -25,9 +26,9 @@ from .models import (
 
 now = timezone.now()
 stripe_debug = logging.getLogger("stripe_debug")
-stripe_public_key = settings.STRIPE_PUB_KEY
-stripe_api_key = settings.STRIPE_SECRET_API_KEY
-stripe_webhook_secret = settings.STRIPE_WEBHOOK_SECRET
+stripe_public_key = os.environ["STRIPE_PUB_KEY"]
+stripe_api_key = os.environ["STRIPE_SECRET_API_KEY"]
+stripe_webhook_secret = os.environ["STRIPE_WEBHOOK_SECRET"]
 
 client = stripe.StripeClient(stripe_api_key)
 

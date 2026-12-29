@@ -7,12 +7,12 @@ from .base import *
 # Django security settings
 SECRET_KEY = os.environ["SECRET_KEY"]
 
-DEBUG = os.environ.get("DJANGO_DEBUG")
+DEBUG = os.environ.get("DJANGO_DEBUG", "").lower() in {"1", "true", "yes", "on"}
 
 ALLOWED_HOSTS = [
     host.strip()
     for host in os.environ.get(
-        "ALLOWED_HOSTS",
+        "DJANGO_ALLOWED_HOSTS",
         "localhost,127.0.0.1"
     ).split(",")
     if host.strip()

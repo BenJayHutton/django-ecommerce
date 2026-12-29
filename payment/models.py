@@ -1,4 +1,5 @@
 import json
+import os
 import stripe
 import logging
 import random
@@ -21,7 +22,7 @@ project_access_log = logging.getLogger("project_access_log")
 now = timezone.now()
 random_num = random.randint(1,100000)
 
-stripe_api_key = settings.STRIPE_SECRET_API_KEY
+stripe_api_key = os.environ["STRIPE_SECRET_API_KEY"]
 if stripe_api_key:
     stripe.api_key = stripe_api_key
     client = stripe.StripeClient(stripe_api_key)

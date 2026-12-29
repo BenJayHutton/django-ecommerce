@@ -1,4 +1,5 @@
 import json
+import os
 import stripe
 import logging
 from django.conf import settings
@@ -20,7 +21,7 @@ now = timezone.now()
 project_error_log = logging.getLogger("project_error_log")
 stripe_logger = logging.getLogger("stripe_logger")
 stripe_error = logging.getLogger("stripe_logger")
-stripe_api_key = settings.STRIPE_SECRET_API_KEY
+stripe_api_key = os.environ["STRIPE_SECRET_API_KEY"]
 
 if stripe_api_key:
     client = stripe.StripeClient(stripe_api_key)
