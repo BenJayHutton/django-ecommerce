@@ -4,7 +4,7 @@ SECRET_KEY = ''
 
 ALLOWED_HOSTS = []
 
-DEBUG = True/False
+DEBUG = True
 
 CORS_REPLACE_HTTPS_REFERER      = False
 HOST_SCHEME                     = "http://"
