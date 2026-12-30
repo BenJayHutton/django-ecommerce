@@ -256,9 +256,6 @@ def checkout_home(request, *args, **kwargs):
         billing_address_id = request.session.get("billing_address_id", None)
         shipping_address_id = request.session.get("shipping_address_id", None)
         cart_obj, cart_created = Cart.objects.new_or_get(request)
-
-        if cart_created or cart_obj.cart_items.count() == 0:
-            redirect("cart:home")
         shipping_address_required = not cart_obj.is_digital
         login_form = LoginForm(request=request)
         guest_form = GuestForm(request=request)
