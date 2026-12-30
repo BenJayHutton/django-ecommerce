@@ -5,11 +5,13 @@ from .models import Address
 
 
 def get_checkout_billing_profile(request):
-    
+
     if request.user.is_authenticated:
-        return BillingProfile.objects.filter(
-            user=request.user
-        ).first()
+        billing_profile, created = BillingProfile.objects.new_or_get(
+            request,
+            email=request.user.email
+        )
+        return billing_profile
 
     session_key = request.session.session_key
 

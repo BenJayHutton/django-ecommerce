@@ -12,6 +12,7 @@ from accounts.forms import LoginForm, GuestForm
 from accounts.models import GuestEmail
 from addresses.forms import AddressForm
 from addresses.models import Address
+from addresses.access import get_checkout_address_queryset
 from billing.models import BillingProfile
 from orders.models import Order
 from products.models import Product
@@ -243,101 +244,96 @@ class CartDetailView(DetailView):
 
 
 def checkout_home(request, *args, **kwargs):
-    try:
-        currier_obj = None
-        if request.method == 'POST':
-            request.session["email_obj"] = request.POST.get("email")
-        order_obj = None
-        email_obj = request.session.get("email_obj")
-        if not request.session.session_key:
-            request.session.create()
-        session_key = request.session.session_key
-        user_obj = request.user
-        billing_address_id = request.session.get("billing_address_id", None)
-        shipping_address_id = request.session.get("shipping_address_id", None)
-        cart_obj, cart_created = Cart.objects.new_or_get(request)
-        shipping_address_required = not cart_obj.is_digital
-        login_form = LoginForm(request=request)
-        guest_form = GuestForm(request=request)
-        address_form = AddressForm
-        address_qs = None
-        has_card = False
-        if user_obj.is_authenticated:
-            email_obj = user_obj.email
-        if email_obj is not None:
-            billing_profile, billing_profile_created = BillingProfile.objects.new_or_get(request, email=email_obj)
-        else:
-            billing_profile = None
-        # bind forms to POST if present (handle guest checkout even if no billing_profile exists yet)
-        if request.method == 'POST':
-            login_form = LoginForm(request=request, data=request.POST)
-            guest_form = GuestForm(request=request, data=request.POST)
-            try:
-                if guest_form.is_valid():
-                    guest_obj = guest_form.save()
-                    email_val = guest_obj.email
-                    GuestEmail.objects.new_or_get(request, email=email_val)
-                    billing_profile, billing_profile_created = BillingProfile.objects.new_or_get(request, email=email_val)
-                    request.session['customer_email'] = email_val
-            except Exception as e:
-                project_error_log.log(
-                logging.DEBUG if settings.DEBUG else logging.WARNING,
-                f'[{now}] def checkout_home\n{type(e)} {e}', exc_info=True)
-                return JsonResponse({"Error": str(e)}, status=404)
+    currier_obj = None
+    if request.method == 'POST':
+        request.session["email_obj"] = request.POST.get("email")
+    order_obj = None
+    email_obj = request.session.get("email_obj")
+    if not request.session.session_key:
+        request.session.create()
+    session_key = request.session.session_key
+    user_obj = request.user
+    billing_address_id = request.session.get("billing_address_id", None)
+    shipping_address_id = request.session.get("shipping_address_id", None)
+    cart_obj, cart_created = Cart.objects.new_or_get(request)
+    shipping_address_required = not cart_obj.is_digital
+    login_form = LoginForm(request=request)
+    guest_form = GuestForm(request=request)
+    address_form = AddressForm
+    address_qs = None
+    has_card = False
+    if user_obj.is_authenticated:
+        email_obj = user_obj.email
+    if email_obj is not None:
+        billing_profile, billing_profile_created = BillingProfile.objects.new_or_get(request, email=email_obj)
+    else:
+        billing_profile = None
+    # bind forms to POST if present (handle guest checkout even if no billing_profile exists yet)
+    if request.method == 'POST':
+        login_form = LoginForm(request=request, data=request.POST)
+        guest_form = GuestForm(request=request, data=request.POST)
+        
+        if guest_form.is_valid():
+            guest_obj = guest_form.save()
+            email_val = guest_obj.email
+            GuestEmail.objects.new_or_get(request, email=email_val)
+            billing_profile, billing_profile_created = BillingProfile.objects.new_or_get(request, email=email_val)
+            request.session['customer_email'] = email_val
+
+        if login_form.is_valid():
+            billing_profile, _ = BillingProfile.objects.new_or_get(request)
+            if request.user.is_authenticated:
+                billing_profile.email = request.user.email
+                billing_profile.user = request.user
+                billing_profile.save()
+
+    if billing_profile is not None:
+        address_qs = get_checkout_address_queryset(request)
+        order_obj, order_obj_created = Order.objects.new_or_get(billing_profile, cart_obj, session_key=session_key)
+        request.session['order_obj'] = order_obj.order_id
+        order_obj.total = cart_obj.total
+        order_obj.vat = cart_obj.vat
+        order_obj.shipping_total = cart_obj.shipping
+        order_obj.subtotal = cart_obj.subtotal
+        order_obj.save()
             
-            try:
-                if login_form.is_valid():
-                    billing_profile, _ = BillingProfile.objects.new_or_get(request)
-                    if request.user.is_authenticated:
-                        billing_profile.email = request.user.email
-                        billing_profile.user = request.user
-                        billing_profile.save()
-            except Exception as e:
-                project_error_log.log(
-                logging.DEBUG if settings.DEBUG else logging.WARNING,
-                f'[{now}] def checkout_home\n{type(e)} {e}', exc_info=True)
-                return JsonResponse({"Error": str(e)}, status=400)
+    address_qs = get_checkout_address_queryset(request)
 
-        if billing_profile is not None:
-            if user_obj.is_authenticated:
-                address_qs = Address.objects.filter(billing_profile=billing_profile)
-            else:
-                address_qs = None
-            order_obj, order_obj_created = Order.objects.new_or_get(billing_profile, cart_obj, session_key=session_key)
-            request.session['order_obj'] = order_obj.order_id
-            order_obj.total = cart_obj.total
-            order_obj.vat = cart_obj.vat
-            order_obj.shipping_total = cart_obj.shipping
-            order_obj.subtotal = cart_obj.subtotal
-            order_obj.save()
-                
-            if shipping_address_id:
-                order_obj.shipping_address = Address.objects.get(id=shipping_address_id)
-            if billing_address_id:
-                order_obj.billing_address = Address.objects.get(id=billing_address_id)
-            if billing_address_id or shipping_address_id:
-                order_obj.save()
-        context = {
-            "address_form": address_form,
-            "address_qs": address_qs,
-            "billing_profile": billing_profile,
-            "currier_obj":currier_obj,
-            "description": "Cart home",
-            "guest_form": guest_form,
-            "email_obj": email_obj,
-            "login_form": login_form,
-            "object": order_obj,
-            "publish_key": STRIPE_PUB_KEY,
-            "shipping_address_required": shipping_address_required,
-            "title": "Cart",
-        }
-        return render(request, "carts/checkout.html", context)
-    except Exception as e:
-        project_error_log.log(
-        logging.DEBUG if settings.DEBUG else logging.WARNING,
-        f'[{now}] def checkout_home\n{type(e)} {e}', exc_info=True)
-        return JsonResponse({"Error": str(e)}, status=400)
+    if shipping_address_id:
+        shipping_address = get_object_or_404(
+            address_qs,
+            pk=shipping_address_id,
+            address_type="shipping"
+        )
 
+        order_obj.shipping_address = shipping_address
+
+    if billing_address_id:
+        billing_address = get_object_or_404(
+            address_qs,
+            pk=billing_address_id,
+            address_type="billing"
+        )
+
+        order_obj.billing_address = billing_address
+
+    if shipping_address_id or billing_address_id:
+        order_obj.save()
+    context = {
+        "address_form": address_form,
+        "address_qs": address_qs,
+        "billing_profile": billing_profile,
+        "currier_obj":currier_obj,
+        "description": "Cart home",
+        "guest_form": guest_form,
+        "email_obj": email_obj,
+        "login_form": login_form,
+        "object": order_obj,
+        "publish_key": STRIPE_PUB_KEY,
+        "shipping_address_required": shipping_address_required,
+        "title": "Cart",
+    }
+    return render(request, "carts/checkout.html", context)
 
 def checkout_done_view(request):
     context = {}

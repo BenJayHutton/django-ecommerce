@@ -1,93 +1,123 @@
 import logging
 from django.conf import settings
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.http import JsonResponse
-from django.shortcuts import redirect, render
+from django.http import JsonResponse, HttpResponseBadRequest
+from django.shortcuts import redirect, render, get_object_or_404
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.urls import reverse_lazy, reverse
+from django.views.decorators.http import require_POST
 from django.views.generic import CreateView, ListView, UpdateView, DeleteView
 
 from billing.models import BillingProfile
 
 from .forms import AddressForm
-from .access import *
+from .models import Address, ADDRESS_TYPE
+from .access import get_checkout_billing_profile, get_checkout_address_queryset
 
 now = timezone.now()
 project_error_log = logging.getLogger("project_error_log")
 
-
+@require_POST
 def checkout_address_create_view(request):
-    try:
-        user = request.user
-        if not request.session.session_key:
-            request.session.create()
-        session_key = request.session.session_key
-        form = AddressForm(request.POST or None)
-        next_ = request.GET.get('next')
-        next_post = request.POST.get('next')
-        address_type = request.POST.get('id_shipping_type', None)
-        redirect_path = next_ or next_post or None
 
-        if user.is_authenticated:
-            email_obj = user.email
-        else:
-            email_obj =  request.session.get('customer_email')
-    
-        if form.is_valid():
-            billing_profile, billing_profile_created = BillingProfile.objects.new_or_get(request, email=email_obj)
-            instance = form.save(commit=False)
+    allowed_types = {value for value, label in ADDRESS_TYPE}
 
-            if billing_profile is not None:
-                instance.billing_profile = billing_profile
-                instance.address_type = address_type
-                instance.session_key = session_key
-                instance.save()
-                if user.is_authenticated:
-                    instance.user = user
-                    instance.save()
-                request.session[address_type + "_address_id"] = instance.id
-                request.session["email_obj"] = instance.billing_profile.email
-            else:
-                return redirect("cart:checkout")
-            if url_has_allowed_host_and_scheme(redirect_path, request.get_host()):
-                return redirect(redirect_path)
-        context = {
-            "form": form,
-        }
+    address_type = request.POST.get("id_shipping_type")
+
+    if address_type not in allowed_types:
+        return HttpResponseBadRequest("Invalid address type.")
+
+    form = AddressForm(request.POST)
+
+    if not form.is_valid():
+        return render(request, "addresses/create_address.html", {"form": form}, status=400)
+
+    if not request.session.session_key:
+        request.session.create()
+
+    billing_profile = get_checkout_billing_profile(request)
+
+    # A guest must have established a billing profile first.
+    if billing_profile is None:
         return redirect("cart:checkout")
-    except Exception as e:
-        project_error_log.log(
-        logging.DEBUG if settings.DEBUG else logging.WARNING,
-        f'[{now}] def checkout_address_create_view\n{type(e)} {e}', exc_info=True)
-        return JsonResponse({"Error": str(e)}, status=400)
+
+    address = form.save(commit=False)
+    address.billing_profile = billing_profile
+    address.address_type = address_type
+    address.session_key = request.session.session_key
+
+    if request.user.is_authenticated:
+        address.user = request.user
+
+    address.save()
+
+    request.session[f"{address_type}_address_id"] = address.pk
+    request.session["email_obj"] = billing_profile.email
+
+    redirect_path = (request.POST.get("next") or reverse("cart:checkout"))
+
+    if url_has_allowed_host_and_scheme(
+        redirect_path,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure()
+    ):
+        return redirect(redirect_path)
+    return redirect("cart:checkout")
+    # except Exception as e:
+    #     project_error_log.log(
+    #     logging.DEBUG if settings.DEBUG else logging.WARNING,
+    #     f'[{now}] def checkout_address_create_view\n{type(e)} {e}', exc_info=True)
+    #     return JsonResponse({"Error": str(e)}, status=400)
 
 
+@require_POST
 def checkout_address_reuse_view(request):
-    try:
-        form = AddressForm(request.POST or None)
-        email_obj = request.session.get("email_obj")
-        billing_profile, billing_obj_created = BillingProfile.objects.new_or_get(request, email=email_obj)
-        address_qs = Address.objects.filter(billing_profile=billing_profile)
 
-        next_ = request.GET.get('next')
-        next_post = request.POST.get('next')
-        address_type = request.POST.get('address_type', 'shipping')
-        redirect_path = next_ or next_post or None
+    allowed_types = {value for value, label in ADDRESS_TYPE}
 
-        if request.method == "POST":
-            shipping_address = request.POST.get('shipping_address', None)
-            if shipping_address is not None:
-                request.session[address_type + "_address_id"] = shipping_address
-            if url_has_allowed_host_and_scheme(
-                    redirect_path, request.get_host()):
-                return redirect(redirect_path)
-        return redirect("cart:checkout")
-    except Exception as e:
-        project_error_log.log(
-        logging.DEBUG if settings.DEBUG else logging.WARNING,
-        f'[{now}] def checkout_address_reuse_view\n{type(e)} {e}', exc_info=True)
-        return JsonResponse({"Error": str(e)}, status=400)
+    address_type = request.POST.get("address_type")
+
+    if address_type not in allowed_types:
+        return HttpResponseBadRequest("Invalid address type.")
+
+    address_id = request.POST.get("shipping_address")
+
+    if not address_id:
+        return HttpResponseBadRequest("No address selected.")
+
+    # This queryset is already restricted to the current owner.
+    address_qs = get_checkout_address_queryset(
+        request,
+        address_type=address_type
+    )
+
+    # A foreign address ID will return a 404.
+    address = get_object_or_404(
+        address_qs,
+        pk=address_id
+    )
+
+    request.session[f"{address_type}_address_id"] = address.pk
+
+    redirect_path = (
+        request.POST.get("next")
+        or reverse("cart:checkout")
+    )
+
+    if url_has_allowed_host_and_scheme(
+        redirect_path,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure()
+    ):
+        return redirect(redirect_path)
+
+    return redirect("cart:checkout")
+    # except Exception as e:
+    #     project_error_log.log(
+    #     logging.DEBUG if settings.DEBUG else logging.WARNING,
+    #     f'[{now}] def checkout_address_reuse_view\n{type(e)} {e}', exc_info=True)
+    #     return JsonResponse({"Error": str(e)}, status=400)
 
 
 def checkout_address_change_view(request):
@@ -97,8 +127,25 @@ def checkout_address_change_view(request):
         next_post = request.POST.get('next')
         address_type = request.GET.get('address_type') or request.POST.get('id_shipping_type', None)
         redirect_path = next_ or next_post or reverse('cart:checkout')
-        address_qs = Address.objects.none()
 
+
+
+
+
+        address_type = (
+            request.GET.get("address_type")
+            or request.POST.get("id_shipping_type")
+        ) 
+        allowed_types = {value for value, label in ADDRESS_TYPE}
+
+        if address_type not in allowed_types:
+            return HttpResponseBadRequest("Invalid address type.")
+
+        address_qs = get_checkout_address_queryset(
+            request,
+            address_type=address_type
+        )
+        
         # determine billing profile for this request (guest or authenticated)
         email_obj = None
         if request.user.is_authenticated:

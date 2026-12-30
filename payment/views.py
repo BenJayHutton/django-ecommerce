@@ -3,13 +3,14 @@ import os
 import stripe
 import logging
 from django.conf import settings
-from django.http import JsonResponse, HttpResponse
-from django.shortcuts import render
+from django.http import JsonResponse, HttpResponse, Http404
+from django.shortcuts import render, get_object_or_404
 from django.urls import reverse
 from django.utils import timezone
 from django.views.generic import View
 from flask import jsonify
 
+from addresses.access import get_checkout_address_queryset
 from addresses. models import Address
 from billing.models import BillingProfile
 from carts.models import Cart
@@ -69,7 +70,19 @@ class StripeCharge(View):
                 order_obj.shipping_total = cart_obj.shipping
                 order_obj.subtotal = cart_obj.subtotal
                 order_obj.save()
-                address_obj = Address.objects.get(id=shipping_address_id)
+                
+                if not shipping_address_id:
+                    return JsonResponse(
+                        {"error": "Shipping address is required before checkout."},
+                        status=400
+                    )
+
+                address_obj = get_object_or_404(
+                    get_checkout_address_queryset(request),
+                    pk=shipping_address_id,
+                    address_type="shipping"
+                )
+
                 if address_obj is None:
                     return JsonResponse({"error": "Shipping address is required before checkout."}, status=400)
                 shipping_obj.update({
@@ -155,6 +168,8 @@ class StripeCharge(View):
             event_name = session['object']
             event_id = session['id']
             return JsonResponse({"url": session.url})
+        except Http404:
+            raise
         except Exception as e:
             project_error_log.log(
             logging.DEBUG if settings.DEBUG else logging.WARNING,
