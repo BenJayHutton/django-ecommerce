@@ -10,7 +10,7 @@
         {% include 'base/js.html' %}
         {% block javascript %}{%endblock %}
     </head>
-    <body class="text-gray-500 bg-[#f5deb3] font-mono">
+    <body class="text-gray-700 bg-[#f5deb3] font-mono">
         {% if messages %}
         {% for message in messages %}
         <div {% if message.tags %} class="{{ message.tags }}"{% endif %}>
