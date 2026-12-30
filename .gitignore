@@ -15,7 +15,6 @@ production.py
 Notes.md
 creds.json
 sample search responce.json
-theme/
 node_modules/
 _accounts/
 _payment/

@@ -6,6 +6,8 @@ from pathlib import Path
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
+DEBUG = os.environ.get("DEBUG")
+
 # Load env files from the project root or the nested ecommerce folder.
 for env_path in [BASE_DIR / '.env', BASE_DIR / 'ecommerce' / '.env']:
     if env_path.exists():
@@ -48,7 +50,6 @@ INSTALLED_APPS = [
 SITE_ID = 1
 
 SECRET_KEY = os.environ.get("SECRET_KEY")
-DEBUG = os.environ.get("DEBUG")
 BASE_URL =  os.environ.get("BASE_URL")
 PORT =  os.environ.get("PORT")
 
