@@ -19,9 +19,9 @@ RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir -r requirements.txt
 
 # Copy the Django project
-COPY . .
+RUN mkdir -p /app/static /app/media/products
 
-RUN mkdir -p /app/staticfiles /app/media
+COPY . .
 
 EXPOSE 8000
 

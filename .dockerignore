@@ -15,7 +15,6 @@ __pycache__
 .env.*
 
 staticfiles
-media
 mediafiles
 
 *.log
