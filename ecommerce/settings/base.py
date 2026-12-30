@@ -54,7 +54,7 @@ PORT =  os.environ.get("PORT")
 
 AUTH_USER_MODEL = 'accounts.User' #changes built-in user to ours
 TAILWIND_APP_NAME = 'theme'
-TAILWIND_CLI_DIST_CSS = "css/tailwind.css"
+TAILWIND_CLI_DIST_CSS = "css/dist/styles.css"
 
 if DEBUG:
     INSTALLED_APPS += ["django_browser_reload"]
