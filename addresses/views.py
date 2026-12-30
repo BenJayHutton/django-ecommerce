@@ -10,8 +10,8 @@ from django.views.generic import CreateView, ListView, UpdateView, DeleteView
 
 from billing.models import BillingProfile
 
-from .models import Address
 from .forms import AddressForm
+from .access import *
 
 now = timezone.now()
 project_error_log = logging.getLogger("project_error_log")
@@ -67,6 +67,9 @@ def checkout_address_reuse_view(request):
     try:
         form = AddressForm(request.POST or None)
         email_obj = request.session.get("email_obj")
+        billing_profile, billing_obj_created = BillingProfile.objects.new_or_get(request, email=email_obj)
+        address_qs = Address.objects.filter(billing_profile=billing_profile)
+
         next_ = request.GET.get('next')
         next_post = request.POST.get('next')
         address_type = request.POST.get('address_type', 'shipping')

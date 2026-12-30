@@ -6,37 +6,51 @@ from accounts.models import GuestEmail, User
 
 class BillingProfileManager(models.Manager):
     def new_or_get(self, request, email=None):
+
         if not request.session.session_key:
             request.session.create()
+
         session_key = request.session.session_key
         user = request.user
-        billing_obj = None
-        email_obj = None
-        created = False
+
         if user.is_authenticated:
-            email_obj=user.email
-            billing_obj = self.get_queryset().filter(email=user.email).first()
-        else:
-            if email:
-                billing_obj = self.get_queryset().filter(email=email).first()
-            else:
-                billing_obj = self.get_queryset().filter(session_key=session_key).first()
-        
-        if billing_obj:
-            billing_obj.session_key = session_key
-            billing_obj.save()
-            if billing_obj.user is None and user.is_authenticated:
+            billing_obj = self.filter(user=user).first()
+            if billing_obj:
+                return billing_obj, False
+
+            # Only attach a previously anonymous profile
+            # if it belongs to this same session.
+            billing_obj = self.filter(email=user.email,user__isnull=True,session_key=session_key).first()
+
+            if billing_obj:
                 billing_obj.user = user
-                billing_obj.save()
-        else:
-            if user.is_authenticated:
-                email_obj = user.email
-            else:
-                if email:
-                    email_obj = email
-            billing_obj = self.model.objects.create(email=email_obj, session_key=session_key)
-            created = True
-        return billing_obj, created
+                billing_obj.save(update_fields=["user", "update"])
+                return billing_obj, False
+
+            billing_obj = self.create(user=user,email=user.email,session_key=session_key)
+            return billing_obj, True
+
+        # Guest checkout: identify the profile by session.
+        if not email:
+            return None, False
+
+        billing_obj = self.filter(user__isnull=True, session_key=session_key).first()
+
+        if billing_obj:
+            if billing_obj.email != email:
+                raise ValueError("The guest email does not match this session's billing profile.")
+            return billing_obj, False
+
+        # Do not take over an existing profile belonging to
+        # another session just because the email matches.
+        if self.filter(email=email).exists():
+            raise ValueError(
+                "A billing profile already exists for this email. "
+                "Please sign in to use it."
+            )
+
+        billing_obj = self.create(email=email,session_key=session_key)
+        return billing_obj, True
 
 
 class BillingProfile(models.Model):
