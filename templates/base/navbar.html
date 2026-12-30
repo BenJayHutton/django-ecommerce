@@ -6,17 +6,11 @@
     </button>
   </div>
   <div id="url_menu" class="nav-toggle hidden w-full text-right border-t-2 border-black text-bold md:w-auto md:flex mt-5 md:mt-0  md:border-none">
-      <a href="{% url 'home' %}" class="md:border-none md:inline-block text-teal-900 hover:text-teal-500 border-b-2 border-teal-900 p-2 block">Home</a>
-      
-      <a href="{% url 'products:list' %}" class="md:border-none md:inline-block text-teal-900 hover:text-teal-500 border-b-2 border-teal-900 p-2 block">Shop</a>
-      
-      <a href="{% url 'contact' %}" class="md:border-none md:inline-block text-teal-900 hover:text-teal-500 border-b-2 border-teal-900 p-2 block">Contact us</a>
-      
+      <a href="{% url 'home' %}" class="md:border-none md:inline-block text-teal-900 hover:text-teal-500 border-b-2 border-teal-900 p-2 block">Home</a>      
+      <a href="{% url 'products:list' %}" class="md:border-none md:inline-block text-teal-900 hover:text-teal-500 border-b-2 border-teal-900 p-2 block">Shop</a>      
+      <a href="{% url 'contact' %}" class="md:border-none md:inline-block text-teal-900 hover:text-teal-500 border-b-2 border-teal-900 p-2 block">Contact us</a>      
       <a href="{% url 'cart:home' %}" class="md:border-none md:inline-block text-teal-900 hover:text-teal-500 border-b-2 border-teal-900 p-2 block">
       <span class="navbar-cart-count m-1">{{ request.session.cart_item_count }}</span> Cart</a>
-
-      
-
       {% if user.is_authenticated %}
       <a href="{% url 'accounts:home' %}" class="md:border-none md:inline-block text-teal-900 hover:text-teal-500 border-b-2 border-teal-900 p-2 block">Account</a>
       <a href="{% url 'accounts:logout' %}" class="md:border-none md:inline-block text-teal-900 hover:text-teal-500 border-b-2 border-teal-900 p-2 block">Logout</a>
