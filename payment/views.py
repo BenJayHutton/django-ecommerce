@@ -18,6 +18,13 @@ from orders.models import Order
 
 from .models import (StripeCheckoutSession, StripeCustomer)
 
+from .services import (
+    process_checkout_payment,
+    process_async_payment_failure,
+    record_non_fulfilment_event,
+    record_failed_event,
+)
+
 now = timezone.now()
 project_error_log = logging.getLogger("project_error_log")
 stripe_logger = logging.getLogger("stripe_logger")

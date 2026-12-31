@@ -219,6 +219,8 @@ class Order(models.Model):
     session_key = models.CharField(max_length=255, null=True, blank=True)
     order_id = models.CharField(max_length=120, unique=True)
     status = models.CharField(max_length=20, default='CREATED', choices=Status.choices)
+    stripe_checkout_session_id = models.CharField(max_length=255, null=True, blank=True, unique=True)
+    fulfilled_at = models.DateTimeField(null=True, blank=True)
     total = models.DecimalField(default=0, max_digits=12, decimal_places=4)
     vat = models.DecimalField(default=0, max_digits=12, decimal_places=4)
     shipping_total =models.DecimalField(default=0, max_digits=12, decimal_places=4)

@@ -5,11 +5,13 @@ import logging
 import random
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
 from django.db import models, transaction, IntegrityError
 from django.utils import timezone
 
 from decimal import Decimal
 
+from carts.models import Cart
 from accounts.models import User
 from billing.models import BillingProfile
 from bookkeeping.models import CashBook
@@ -28,26 +30,21 @@ if stripe_api_key:
     client = stripe.StripeClient(stripe_api_key)
 
 PAYMENT_STATUS = [
-    ('UNPAID','Unpaid'),
-    ('PAID','Paid'),
-    ('SUBSCRIPTION','Subscription'),
-    ('UNPAID','Unpaid'),
-    ('REFUNDED','Refunded'),
-    ('DECLINED','Declined'),
-    ('CANCELLED','Cancelled'),
-    ('CREATED','Created'),
+    ('unpaid','Unpaid'),
+    ('paid','Paid'),
+    ('subsciption','Subscription'),
+    ('unpaid','Unpaid'),
+    ('refund','Refunded'),
+    ('declined','Declined'),
+    ('cancelled','Cancelled'),
+    ('created','Created'),
 ]
 
 PAYMENT_PROCESSOR = [
-    ('STRIPE', 'Stripe'),
-    ('PAYPAL', 'PayPal'),
-    ('CASH', 'Cash'),
-    ('NO_PAYMENT', 'No payment'),
-]
-
-STATUS_CHOICES = [
-    ("PROCESSING", "Processing"),
-    ("PROCESSED", "Processed"),
+    ('stripr', 'Stripe'),
+    ('paypal', 'PayPal'),
+    ('cash', 'Cash'),
+    ('no payment', 'No payment'),
 ]
 
 
@@ -61,10 +58,16 @@ class PaypalPaymentManager(models.Manager):
 
 
 class PaypalPayment(models.Model):
+    class Status(models.TextChoices):
+        PROCESSING = "processing", "Processing"
+        PROCESSED = "processed", "Processed"
+        FAILED = "failed", "Failed"
+
     billing_profile = models.ForeignKey(BillingProfile, default=None, blank=True, null=True, on_delete=models.SET_NULL)
     paypalOrderID = models.CharField(null=True, blank=True, default=None, max_length=128)
     paypalPayerID = models.CharField(null=True, blank=True, default=None, max_length=128)
     brainTreeID = models.CharField(null=True, blank=True, default=None, max_length=128)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PROCESSING)
 
     objects = PaypalPaymentManager()
 
@@ -95,6 +98,11 @@ class StripeCheckoutSessionManager(models.Manager):
 
 
 class StripeCheckoutSession(models.Model):
+    class Status(models.TextChoices):
+        PROCESSING = "processing", "Processing"
+        PROCESSED = "processed", "Processed"
+        FAILED = "failed", "Failed"
+
     event_id = models.CharField(max_length=255, unique=True)
     checkout_session_id = models.CharField(unique=True, null=True, blank=True, default=None, max_length=128)
     customer_email = models.EmailField(null=True, blank=True, default=None)
@@ -102,6 +110,7 @@ class StripeCheckoutSession(models.Model):
     vat = models.DecimalField(default=0, max_digits=12, decimal_places=4)
     total = models.DecimalField(default=0, max_digits=12, decimal_places=4)
     currency = models.CharField(default="GBP", max_length=3)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PROCESSING)
     payment_status = models.CharField(choices=PAYMENT_STATUS, default='CREATED', max_length=128)
     created_at = models.DateTimeField(default=timezone.now)
     metadata = models.TextField(default=None, null=True, blank=True)
@@ -133,9 +142,14 @@ class StripePaymentIntentManager(models.Manager):
 
 
 class StripePaymentIntent(models.Model):
+    class Status(models.TextChoices):
+        PROCESSING = "processing", "Processing"
+        PROCESSED = "processed", "Processed"
+        FAILED = "failed", "Failed"
+
     event_id = models.CharField(max_length=255, unique=True)
     payment_intent_id = models.CharField(null=True, blank=True, default=None, max_length=128)
-    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="PROCESSING")
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PROCESSING)
     processed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
     metadata = models.TextField(default=None, null=True, blank=True)
@@ -167,10 +181,15 @@ class StripeChargeManager(models.Manager):
 
 
 class StripeCharge(models.Model):
+    class Status(models.TextChoices):
+        PROCESSING = "processing", "Processing"
+        PROCESSED = "processed", "Processed"
+        FAILED = "failed", "Failed"
+
     event_id = models.CharField(max_length=255, unique=True)
     charge_id = models.CharField(null=True, blank=True, default=None, max_length=128)
     amount = models.DecimalField(default=0, max_digits=12, decimal_places=4)
-    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="PROCESSING")
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PROCESSING)
     processed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
     metadata = models.TextField(default=None, null=True, blank=True)
@@ -202,10 +221,15 @@ class StripeProductManager(models.Manager):
 
 
 class StripeProduct(models.Model):
+    class Status(models.TextChoices):
+        PROCESSING = "processing", "Processing"
+        PROCESSED = "processed", "Processed"
+        FAILED = "failed", "Failed"
+
     event_id = models.CharField(max_length=255, unique=True)
     product_id = models.CharField(null=True, blank=True, default=None, max_length=128)
     created_at = models.DateTimeField(default=timezone.now)
-    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="PROCESSING")
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PROCESSING)
     processed_at = models.DateTimeField(null=True, blank=True)
     metadata = models.TextField(default=None, null=True, blank=True)
 
@@ -235,10 +259,15 @@ class StripePriceManager(models.Manager):
 
 
 class StripePrice(models.Model):
+    class Status(models.TextChoices):
+        PROCESSING = "processing", "Processing"
+        PROCESSED = "processed", "Processed"
+        FAILED = "failed", "Failed"
+
     event_id = models.CharField(max_length=255, unique=True)
     price_id = models.CharField(unique=True, null=True, blank=True, default=None, max_length=128)
     created_at = models.DateTimeField(default=timezone.now)
-    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="PROCESSING")
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PROCESSING)
     processed_at = models.DateTimeField(null=True, blank=True)
     metadata = models.TextField(default=None, null=True, blank=True)
 
@@ -305,13 +334,18 @@ class StripeCustomerManager(models.Manager):
 
 
 class StripeCustomer(models.Model):
+    class Status(models.TextChoices):
+        PROCESSING = "processing", "Processing"
+        PROCESSED = "processed", "Processed"
+        FAILED = "failed", "Failed"
+        
     event_id = models.CharField(max_length=255, unique=True)
     customer_id = models.CharField(null=True, blank=True, default=None, max_length=128)
     full_name = models.CharField(null=True, blank=True, default=None, max_length=128)
     email = models.EmailField(blank=True, null=True, default=None)
     created_at = models.DateTimeField(default=timezone.now)
     delinquent = models.BooleanField(default=False)
-    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="PROCESSING")
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PROCESSING)
     processed_at = models.DateTimeField(null=True, blank=True)
     metadata = models.TextField(default=None, null=True, blank=True)
 
@@ -334,6 +368,8 @@ def process_checkout_payment(event_obj):
         return False
 
     with transaction.atomic():
+        order_obj, cart_obj = validate_order_cart_relationship(order_id)
+        
         # Lock the order to prevent concurrent fulfilment.
         order_obj = (Order.objects.select_for_update().get(order_id=order_id))
 
@@ -376,11 +412,45 @@ def process_checkout_payment(event_obj):
     return True
 
 
+def validate_order_cart_relationship(session):
+    metadata = session.metadata
+
+    if not metadata:
+        raise ValidationError("Stripe session has no metadata.")
+
+    order_id = metadata.get("order_id")
+    cart_id = metadata.get("cart_id")
+
+    if not order_id or not cart_id:
+        raise ValidationError("Stripe session is missing order or cart ID.")
+
+    try:
+        order_obj = Order.objects.get(pk=order_id)
+    except (Order.DoesNotExist, ValueError, TypeError):
+        raise ValidationError("Invalid order reference.")
+
+    try:
+        cart_obj = Cart.objects.get(pk=cart_id)
+    except (Cart.DoesNotExist, ValueError, TypeError):
+        raise ValidationError("Invalid cart reference.")
+
+    if order_obj.cart != cart_obj.pk:
+        raise ValidationError("The cart does not belong to this order.")
+
+    return order_obj, cart_obj
+
+
 class StripeWebhookEvent(models.Model):
+    class Status(models.TextChoices):
+        PROCESSING = "processing", "Processing"
+        PROCESSED = "processed", "Processed"
+        FAILED = "failed", "Failed"
 
     event_id = models.CharField(max_length=255, unique=True)
     event_type = models.CharField(max_length=100)
-    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="PROCESSING")
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PROCESSING)
+    attempts = models.PositiveIntegerField(default=0)
+    last_error = models.TextField(blank=True)
     processed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -389,3 +459,34 @@ class StripeWebhookEvent(models.Model):
 
     def __str__(self):
         return f"{self.event_type}: {self.event_id}"
+
+    def mark_processed(self):
+        self.status = self.Status.PROCESSED
+        self.processed_at = timezone.now()
+        self.last_error = ""
+        self.save(update_fields=[
+            "status",
+            "processed_at",
+            "last_error",
+            "updated_at"
+        ])
+
+class EmailOutbox(models.Model):
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        SENT = "sent", "Sent"
+        FAILED = "failed", "Failed"
+
+    order = models.ForeignKey("orders.Order", on_delete=models.CASCADE, related_name="email_outbox")
+    email_type = models.CharField(max_length=100)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    attempts = models.PositiveIntegerField(default=0)
+    last_error = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["order", "email_type"], name="unique_order_email_type")
+        ]
