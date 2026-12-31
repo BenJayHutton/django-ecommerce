@@ -338,7 +338,7 @@ def process_checkout_payment(event_obj):
         order_obj = (Order.objects.select_for_update().get(order_id=order_id))
 
         # Protect against duplicate payment events.
-        if order_obj.status == "paid":
+        if order_obj.status == Order.Status.PAID:
             return False
 
         if not order_obj.cart_id:

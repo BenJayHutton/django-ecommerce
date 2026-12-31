@@ -1,3 +1,5 @@
+import datetime
+import logging
 from django.conf import settings
 from django.core.mail import send_mail, EmailMultiAlternatives
 from django.db import models
@@ -12,21 +14,8 @@ from carts.models import Cart
 from ecommerce.utils import unique_order_id_generator
 from products.models import Product
 
-import datetime
-import logging
-import os
-
 stripe_debugger = logging.getLogger("stripe_debugger")
 stripe_logger = logging.getLogger("stripe_logger")
-
-ORDER_STATUS_CHOICES = (
-    ('Created', 'Created'),
-    ('Paid', 'Paid'),
-    ('Shipped', 'Shipped'),
-    ('Refunded', 'Refunded'),
-    ('Declined', 'Declined'),
-    ('Subscribed', 'Subscribed'),
-)
 
 
 class OrderManagerQuerySet(models.query.QuerySet):
@@ -215,13 +204,21 @@ class OrderManager(models.Manager):
 
 
 class Order(models.Model):
+    class Status(models.TextChoices):
+        CREATED = "created", "Created"
+        PAID = "paid", "Paid"
+        UNPAID = "unpaid", "Unpaid"
+        SHIPPED = "shipped", "Shipped"
+        REFUNDED = "refunded", "Refunded"
+        CANCELLED = "cancelled", "Cancelled"
+    
     billing_profile = models.ForeignKey(BillingProfile, default=None, null=True, blank=True, on_delete=models.SET_NULL)
     shipping_address = models.ForeignKey(Address, default=None, related_name='shipping_address', null=True, blank=True, on_delete=models.SET_NULL)
     billing_address = models.ForeignKey(Address, default=None, related_name='billing_address', null=True, blank=True, on_delete=models.SET_NULL)
     cart = models.ForeignKey(Cart, default=None, null=True, blank=True, on_delete=models.SET_NULL)
     session_key = models.CharField(max_length=255, null=True, blank=True)
     order_id = models.CharField(max_length=120, unique=True)
-    status = models.CharField(max_length=120, default='created', choices=ORDER_STATUS_CHOICES)
+    status = models.CharField(max_length=20, default='CREATED', choices=Status.choices)
     total = models.DecimalField(default=0, max_digits=12, decimal_places=4)
     vat = models.DecimalField(default=0, max_digits=12, decimal_places=4)
     shipping_total =models.DecimalField(default=0, max_digits=12, decimal_places=4)
@@ -285,10 +282,12 @@ class Order(models.Model):
         return ProductPurchase.objects.filter(order_id=self.order_id).count()
 
     def mark_paid(self):
-        if self.status != 'paid':
+
+        if self.status == self.Status.PAID:
             return False
-        self.status = "paid"
-        self.save(update_fields=["status", "updated"])
+
+        self.status = self.Status.PAID
+        self.save(update_fields=["status"])
         return True
 
 
