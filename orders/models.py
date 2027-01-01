@@ -207,6 +207,7 @@ class Order(models.Model):
     class Status(models.TextChoices):
         CREATED = "created", "Created"
         PAID = "paid", "Paid"
+        DECLINED = "declined", "Declined"
         UNPAID = "unpaid", "Unpaid"
         SHIPPED = "shipped", "Shipped"
         REFUNDED = "refunded", "Refunded"

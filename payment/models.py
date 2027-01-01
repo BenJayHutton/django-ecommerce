@@ -103,6 +103,15 @@ class StripeCheckoutSession(models.Model):
         PROCESSED = "processed", "Processed"
         FAILED = "failed", "Failed"
 
+    class PaymentStatus(models.TextChoices):
+        UNPAID = 'unpaid','Unpaid'
+        PAID = 'paid','Paid'
+        SUBSCRIPTION = 'subscription','Subscription'
+        REFUNDED = 'refunded','Refunded'
+        DECLINED = 'declined','Declined'
+        CANCELLED = 'cancelled','Cancelled'
+        CREATED = 'created','Created'
+
     event_id = models.CharField(max_length=255, unique=True)
     checkout_session_id = models.CharField(unique=True, null=True, blank=True, default=None, max_length=128)
     customer_email = models.EmailField(null=True, blank=True, default=None)
@@ -111,7 +120,7 @@ class StripeCheckoutSession(models.Model):
     total = models.DecimalField(default=0, max_digits=12, decimal_places=4)
     currency = models.CharField(default="GBP", max_length=3)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.PROCESSING)
-    payment_status = models.CharField(choices=PAYMENT_STATUS, default='CREATED', max_length=128)
+    payment_status = models.CharField(max_length=20, choices=PaymentStatus.choices, default=PaymentStatus.CREATED)
     created_at = models.DateTimeField(default=timezone.now)
     metadata = models.TextField(default=None, null=True, blank=True)
 
